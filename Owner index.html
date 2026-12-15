@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ATS Owner App - Apna Technical Services</title>
+<style>
+:root {
+  --primary: #0f172a;
+  --accent: #2563eb;
+  --secondary: #f59e0b;
+  --bg: #f1f5f9;
+  --success: #16a34a;
+  --danger: #dc2626;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+body { background: #cbd5e1; display: flex; justify-content: center; min-height: 100vh; }
+.app-container {
+  width: 100%;
+  max-width: 480px;
+  background: var(--bg);
+  min-height: 100vh;
+  box-shadow: 0 0 25px rgba(0,0,0,0.15);
+  padding-bottom: 40px;
+  position: relative;
+}
+.offline-banner {
+  display: none;
+  background: #991b1b;
+  color: #fff;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 150;
+}
+.toast-banner {
+  display: none;
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 452px;
+  background: #0f172a;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  z-index: 320;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
+  border-left: 4px solid var(--secondary);
+}
+.top-appbar {
+  background: #0f172a;
+  color: #fff;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 120;
+}
+.top-appbar-title { font-size: 15px; font-weight: 800; color: #facc15; }
+.logout-top-btn {
+  background: var(--danger);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.brand-banner {
+  background: linear-gradient(135deg, #0f172a, #1e3a8a);
+  color: #fff;
+  padding: 12px 14px 10px;
+}
+.banner-top { display: flex; justify-content: space-between; align-items: center; }
+.banner-top h1 { font-size: 15.5px; font-weight: 700; }
+.badge-pill { background: var(--secondary); color: #000; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 800; }
+.banner-sub { font-size: 11px; opacity: 0.92; margin-top: 4px; }
+.container { padding: 14px; }
+.card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+.card h3 { font-size: 15.5px; margin-bottom: 10px; color: #1e3a8a; }
+label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 11px; font-size: 14px; background: #fff; }
+.btn { width: 100%; padding: 11px; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; background: var(--accent); color: white; text-decoration: none; display: inline-block; text-align: center; }
+.btn-success { background: var(--success); }
+.btn-warning { background: var(--secondary); color: #000; }
+.btn-danger { background: var(--danger); }
+.btn-loc { background: #0284c7; color: #fff; }
+.btn-dark { background: #334155; color: #fff; }
+.btn-sm { padding: 6px 10px; font-size: 12px; width: auto; margin-right: 5px; margin-top: 6px; }
+.row-inline { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.row-inline input { margin-bottom: 0; }
+.filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.info-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px; border-radius: 8px; font-size: 12px; margin-bottom: 11px; line-height: 1.45; }
+.google-btn {
+  width: 100%;
+  padding: 12px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+.stat-box { background: white; padding: 12px; border-radius: 10px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-top: 3px solid var(--accent); }
+.stat-box.green { border-top-color: var(--success); }
+.stat-box.amber { border-top-color: var(--secondary); }
+.stat-num { font-size: 20px; font-weight: bold; color: #1e3a8a; }
+.stat-box.green .stat-num { color: #15803d; }
+.stat-box.amber .stat-num { color: #b45309; }
+.stat-label { font-size: 11px; color: #64748b; margin-top: 2px; }
+.order-item { border-left: 4px solid var(--accent); background: #f8fafc; padding: 10px; border-radius: 8px; margin-bottom: 10px; font-size: 12.5px; line-height: 1.45; }
+.order-item.online-worker { border-left-color: var(--success); background: #f0fdf4; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #e2e8f0; color: #1e293b; }
+.badge-paid { background: #dcfce7; color: #166534; }
+.badge-jobs { background: #dbeafe; color: #1e40af; }
+.badge-cancel { background: #fee2e2; color: #991b1b; }
+.owner-tools { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 8px; margin-top: 8px; }
+.proof-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.proof-card { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; text-align: center; font-size: 11px; }
+.proof-card img { width: 100%; height: 85px; object-fit: cover; border-radius: 6px; margin-top: 4px; }
+.modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 200; justify-content: center; align-items: center; padding: 14px; overflow-y: auto; }
+.modal-backdrop.open { display: flex; }
+#confirmModal { z-index: 340; }
+.bill-sheet { background: white; width: 100%; max-width: 440px; border-radius: 12px; padding: 16px; max-height: 90vh; overflow-y: auto; }
+.bill-header { border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 10px; text-align: center; }
+.bill-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
+@media print {
+  .modal-backdrop button, .logout-top-btn, .offline-banner, .toast-banner, #confirmModal, #atsGlobalLoader { display: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app-container">
+  <div id="offlineBanner" class="offline-banner">⚠️ इंटरनेट कनेक्शन बंद है।</div>
+  <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <div class="top-appbar">
+    <div class="top-appbar-title">👑 ATS OWNER APP</div>
+    <button type="button" class="logout-top-btn" id="topLogoutBtn" style="display:none;" onclick="logoutOwner()">🚪 Logout</button>
+  </div>
+
+  <div class="brand-banner">
+    <div class="banner-top">
+      <h1>🛠️ Apna Technical Services</h1>
+      <span class="badge-pill">Owner Control</span>
+    </div>
+    <div class="banner-sub" id="bannerConfigSub">Visit Charge: ₹200 | All 4 Branches Live Control</div>
+  </div>
+
+  <!-- OWNER LOGIN -->
+  <div id="portal-owner-login" class="container">
+    <div class="card">
+      <h3>👑 Owner Panel Login</h3>
+      <div class="info-box">
+        Owner panel sirf <strong>apnatechnicalservice@gmail.com</strong> Gmail account se hi khulega.
+      </div>
+      <label>Owner Name</label>
+      <input type="text" id="ownerNameInput" value="Owner" required />
+      <button type="button" class="google-btn" id="ownerGoogleBtn" onclick="loginOwnerWithGoogle()">
+        <span style="font-size:18px;">🔵</span>
+        <span>Continue with apnatechnicalservice@gmail.com</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- OWNER DASHBOARD -->
+  <div id="portal-owner-dashboard" style="display:none;" class="container">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <strong id="dashWelcome">Welcome, Owner!</strong>
+        <div id="dashOwnerEmail" style="font-size:11.5px; color:#15803d;"></div>
+        <div style="font-size:12px; color:#64748b;">All 4 Branches Live Control</div>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" style="margin-top:0;" onclick="logoutOwner()">Logout</button>
+    </div>
+
+    <div id="ownerSyncStatusBox" class="info-box">⏳ Live bookings sync ho rahi hain...</div>
+
+    <div class="card">
+      <h3>⚙️ Visit Charge, Staff Share (%) &amp; CSV Report</h3>
+      <div class="row-inline">
+        <input type="number" id="ownerVisitingFeeInput" min="50" step="10" placeholder="Visit Charge (₹)" />
+        <input type="number" id="ownerStaffShareInput" min="10" max="100" step="1" placeholder="Staff Share %" />
+        <button type="button" class="btn btn-success btn-sm" style="margin-top:0; white-space:nowrap;" onclick="saveOwnerConfig()">💾 Save</button>
+      </div>
+      <label>Period Filter:</label>
+      <select id="ownerPeriodFilter" onchange="renderOwnerAll()">
+        <option value="all">Sabhi Bookings (All Time)</option>
+        <option value="today">Sirf Aaj Ki Bookings (Today)</option>
+        <option value="month">Is Mahine Ki Bookings (This Month)</option>
+      </select>
+      <button type="button" class="btn btn-dark" onclick="exportBookingsCsv()">📥 Download CSV (Excel Report)</button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-num" id="statTotalOrders">0</div><div class="stat-label">Total Bookings</div></div>
+      <div class="stat-box"><div class="stat-num" id="statPaidOrders">0</div><div class="stat-label">Verified UPI</div></div>
+      <div class="stat-box"><div class="stat-num" id="statCompleted">0</div><div class="stat-label">Completed</div></div>
+      <div class="stat-box"><div class="stat-num" id="statOnlineWorkers">0</div><div class="stat-label">Online Staff</div></div>
+    </div>
+
+    <div class="card">
+      <h3>💰 Revenue &amp; UPI Collection</h3>
+      <div class="stats-grid" style="margin-bottom:0;">
+        <div class="stat-box green"><div class="stat-num" id="statVerifiedRevenue">₹0</div><div class="stat-label">Verified Collection</div></div>
+        <div class="stat-box amber"><div class="stat-num" id="statPendingRevenue">₹0</div><div class="stat-label">Pending / Unverified</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>👔 Registered BM List &amp; Documents</h3>
+      <div id="ownerBmList"></div>
+    </div>
+
+    <div class="card">
+      <h3>🟢 Online Staff (Direct Book / Order)</h3>
+      <div id="onlineWorkersList"></div>
+    </div>
+
+    <div class="card">
+      <h3>👷 Staff Directory, Documents &amp; Live GPS</h3>
+      <div id="workersDirectoryList"></div>
+    </div>
+
+    <div class="card">
+      <h3>📋 All Bookings &amp; UPI Verification</h3>
+      <div class="filter-row">
+        <div>
+          <label>Branch Filter:</label>
+          <select id="dashBranchFilter" onchange="renderBookings()">
+            <option value="All">All 4 Branches</option>
+            <option value="Khagaria Main Branch">1. Khagaria (Main Branch)</option>
+            <option value="Maheshkhunt Branch">2. Maheshkhunt Branch</option>
+            <option value="Beldaur Branch">3. Beldaur Branch</option>
+            <option value="Alamnagar - Khurhan Branch">4. Alamnagar - Khurhan Branch</option>
+          </select>
+        </div>
+        <div>
+          <label>Status Filter:</label>
+          <select id="dashStatusFilter" onchange="renderBookings()">
+            <option value="All">All Status</option>
+            <option value="Pending">Pending</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Assigned">Assigned</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+      <label>Search (ID, Customer, Phone, Service):</label>
+      <input type="text" id="bookingSearchInput" placeholder="Jaise: #101, 9693..., Fan Repair" oninput="renderBookings()" />
+      <div id="ordersList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- DIRECT ORDER MODAL -->
+<div id="directOrderModal" class="modal-backdrop">
+  <div class="bill-sheet" onclick="event.stopPropagation()">
+    <div class="bill-header">
+      <h3 style="color:#1e3a8a;">📦 Staff Ko Direct Order Dein</h3>
+      <div id="directOrderWorkerMeta" style="font-size:11.5px; color:#15803d; font-weight:600;"></div>
+    </div>
+    <form onsubmit="submitOwnerDirectOrder(event)">
+      <label>Customer Ka Naam</label>
+      <input type="text" id="doCustName" placeholder="Customer naam likhein" required />
+      <label>Customer Mobile (10-digit)</label>
+      <input type="tel" id="doCustPhone" placeholder="10-digit mobile number" maxlength="15" required />
+      <label>Branch</label>
+      <select id="doBranch">
+        <option value="Khagaria Main Branch">1. Khagaria (Main Branch)</option>
+        <option value="Maheshkhunt Branch">2. Maheshkhunt Branch</option>
+        <option value="Beldaur Branch">3. Beldaur Branch</option>
+        <option value="Alamnagar - Khurhan Branch">4. Alamnagar - Khurhan Branch</option>
+      </select>
+      <label>Service / Kaam</label>
+      <select id="doService">
+        <option value="Fan Repair">Fan Repair</option>
+        <option value="Fridge & Freezer Repair">Fridge &amp; Freezer Repair</option>
+        <option value="AC Repair & Service">AC Repair &amp; Service</option>
+        <option value="Cooler Repair">Cooler Repair</option>
+        <option value="LED TV Repair & Installation">LED TV Repair &amp; Installation</option>
+        <option value="Washing Machine Repair">Washing Machine Repair</option>
+        <option value="Inverter & Battery Repair">Inverter &amp; Battery Repair</option>
+        <option value="Printer Repair">Printer Repair</option>
+        <option value="Bijli ka Kaam">Bijli ka Kaam</option>
+        <option value="Bijli Wiring">Bijli Wiring</option>
+        <option value="Motor & Pump Repair">Motor &amp; Pump Repair</option>
+        <option value="Plumber ka Kaam">Plumber ka Kaam</option>
+        <option value="Raj Mistri">Raj Mistri</option>
+        <option value="Putty & Painting Work">Putty &amp; Painting Work</option>
+        <option value="Dish TV Repair & Installation">Dish TV Repair &amp; Installation</option>
+        <option value="Tiles Mistri">Tiles Mistri</option>
+      </select>
+      <label>Pura Address</label>
+      <input type="text" id="doAddress" placeholder="Gaon / Mohalla, Post, Thana" required />
+      <label>Date</label>
+      <input type="date" id="doDate" required />
+      <label>Visit Charge / Fee (₹)</label>
+      <input type="number" id="doAmount" value="200" min="50" required />
+      <div style="margin-top:8px; display:flex; gap:8px;">
+        <button type="submit" class="btn btn-success btn-sm" style="flex:1;">✅ Book &amp; Order Bhejein</button>
+        <button type="button" class="btn btn-danger btn-sm" style="flex:1;" onclick="closeDirectOrderModal()">❌ Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ASSIGN MODAL -->
+<div id="assignModal" class="modal-backdrop">
+  <div class="bill-sheet" onclick="event.stopPropagation()">
+    <div class="bill-header">
+      <h3 style="color:#1e3a8a;">👷 Staff Assign Karein</h3>
+      <div id="assignBookingMeta" style="font-size:11.5px; color:#475569;"></div>
+    </div>
+    <label>Staff Select Karein:</label>
+    <select id="assignWorkerSelect"></select>
+    <div style="margin-top:8px; display:flex; gap:8px;">
+      <button type="button" class="btn btn-success btn-sm" style="flex:1;" onclick="confirmAssignWorker()">✅ Assign Karein</button>
+      <button type="button" class="btn btn-danger btn-sm" style="flex:1;" onclick="closeAssignModal()">❌ Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- BILL MODAL -->
+<div id="billModal" class="modal-backdrop">
+  <div class="bill-sheet" onclick="event.stopPropagation()">
+    <div class="bill-header">
+      <h3 style="color:#1e3a8a;">🧾 Apna Technical Services</h3>
+      <div style="font-size:11px; color:#475569;">Helpline: 7488778228 / 9693654168 • apnatechnicalservice@gmail.com</div>
+    </div>
+    <div id="billContent"></div>
+    <div id="billWhatsappBtnWrap" style="margin-top:10px;"></div>
+    <div style="margin-top:10px; display:flex; gap:8px;">
+      <button type="button" class="btn btn-success btn-sm" style="flex:1;" onclick="window.print()">🖨️ Print</button>
+      <button type="button" class="btn btn-danger btn-sm" style="flex:1;" onclick="closeBillModal()">❌ Band Karein</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmModal" class="modal-backdrop">
+  <div class="bill-sheet" onclick="event.stopPropagation()">
+    <div class="bill-header"><h3 style="color:#1e3a8a;">⚠️ Pushti Karein</h3></div>
+    <p id="confirmModalMessage" style="font-size:13.5px; color:#1e293b; line-height:1.5; margin-bottom:14px;"></p>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn btn-success btn-sm" id="confirmModalYesBtn" style="flex:1; margin-top:0;">✅ Haan</button>
+      <button type="button" class="btn btn-danger btn-sm" id="confirmModalNoBtn" style="flex:1; margin-top:0;">❌ Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  getAuth,
+  signInAnonymously,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAJYk1Erwez8NqNz3CzHXHZRHkQtZ-iOG8",
+  authDomain: "ats-1-5bf41.firebaseapp.com",
+  projectId: "ats-1-5bf41",
+  storageBucket: "ats-1-5bf41.firebasestorage.app",
+  messagingSenderId: "799588192664",
+  appId: "1:799588192664:android:85fa9b30bbab6095d5dbed"
+};
+
+const OWNER_EMAIL = "apnatechnicalservice@gmail.com";
+const SESSION_KEY = "ats_owner_app_session_v1";
+const ONLINE_STALE_MS = 30 * 60 * 1000;
+
+const BRANCH_CODES = {
+  "Khagaria Main Branch": "KGG",
+  "Maheshkhunt Branch": "MHT",
+  "Beldaur Branch": "BDR",
+  "Alamnagar - Khurhan Branch": "ALM"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+let visitingFeeConfig = 200;
+let staffSharePercentConfig = 80;
+let currentOwner = null;
+let bookings = [];
+let bookingsUnsub = null;
+let workerProfiles = {};
+let bmProfiles = {};
+let workerLocations = {};
+let activeAssignBookingId = null;
+let activeDirectOrderWorkerPhone = null;
+let toastTimer = null;
+let loaderCount = 0;
+
+function ensureLoader() {
+  let el = document.getElementById("atsGlobalLoader");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "atsGlobalLoader";
+  el.style.cssText = "display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:400;justify-content:center;align-items:center;padding:16px;";
+  el.innerHTML = `<div style="background:#fff;color:#0f172a;padding:18px 22px;border-radius:12px;max-width:300px;width:100%;text-align:center;"><div id="atsLoaderText" style="font-size:14px;font-weight:700;margin-bottom:6px;">⏳ कृपया प्रतीक्षा करें...</div><div id="atsLoaderSub" style="font-size:12px;color:#64748b;">डेटा प्रोसेस हो रहा है</div></div>`;
+  document.body.appendChild(el);
+  return el;
+}
+
+function showLoading(title = "⏳ कृपया प्रतीक्षा करें...", sub = "डेटा प्रोसेस हो रहा है") {
+  loaderCount += 1;
+  const el = ensureLoader();
+  document.getElementById("atsLoaderText").innerText = title;
+  document.getElementById("atsLoaderSub").innerText = sub;
+  el.style.display = "flex";
+}
+
+function hideLoading(force = false) {
+  loaderCount = force ? 0 : Math.max(0, loaderCount - 1);
+  if (loaderCount === 0) {
+    const el = document.getElementById("atsGlobalLoader");
+    if (el) el.style.display = "none";
+  }
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toastBanner");
+  if (!el) return;
+  el.innerText = msg;
+  el.style.display = "block";
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.display = "none"; }, 3200);
+}
+
+function askConfirm(message) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById("confirmModal");
+    document.getElementById("confirmModalMessage").innerText = message;
+    modal.classList.add("open");
+    const yesBtn = document.getElementById("confirmModalYesBtn");
+    const noBtn = document.getElementById("confirmModalNoBtn");
+    const done = (v) => { modal.classList.remove("open"); yesBtn.onclick = null; noBtn.onclick = null; resolve(v); };
+    yesBtn.onclick = () => done(true);
+    noBtn.onclick = () => done(false);
+  });
+}
+
+function escapeHtml(str) {
+  return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function normalizePhone10(p) { return (p || "").replace(/\D/g, "").slice(-10); }
+function isValidIndianMobile10(p) { return /^[6-9]\d{9}$/.test(p); }
+function getLocalTodayString() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function getCreatedAtMs(b) {
+  if (typeof b.createdAt === "number") return b.createdAt;
+  if (b.createdAt && typeof b.createdAt.toMillis === "function") return b.createdAt.toMillis();
+  return 0;
+}
+function getBookingAmount(b) {
+  const amt = Number(b.finalAmount);
+  return Number.isFinite(amt) && amt > 0 ? amt : (visitingFeeConfig || 200);
+}
+function isWorkerRegistered(w) {
+  return Boolean(w && w.isRegistered === true && w.name && w.subRole && (w.aadhaarLast4 || w.aadhaarNumber) && w.panNumber);
+}
+function isBmRegistered(b) {
+  return Boolean(b && b.isRegistered === true && b.name && (b.aadhaarLast4 || b.aadhaarNumber) && b.panNumber);
+}
+function getWorkerKey(w) { return w.docKey || w.phone || ""; }
+function isWorkerOnline(w) {
+  const k = getWorkerKey(w);
+  const prof = workerProfiles[k] || w || {};
+  const loc = workerLocations[k] || workerLocations[prof.phone];
+  const recent = loc && typeof loc.updatedAt === "number" && (Date.now() - loc.updatedAt) <= ONLINE_STALE_MS;
+  return Boolean(prof.isOnline === true && recent);
+}
+
+async function completeOwnerLogin(email, displayName) {
+  if ((email || "").trim().toLowerCase() !== OWNER_EMAIL) {
+    try { await signOut(auth); } catch (_) {}
+    showToast(`❌ Owner Panel sirf ${OWNER_EMAIL} se hi khulega!`);
+    return;
+  }
+  try { await signInAnonymously(auth); } catch (_) {}
+  const name = document.getElementById("ownerNameInput")?.value.trim() || displayName || "Owner";
+  currentOwner = { name, email: OWNER_EMAIL };
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentOwner)); } catch (_) {}
+  await renderOwnerScreen(true);
+}
+
+window.loginOwnerWithGoogle = async function() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account", login_hint: OWNER_EMAIL });
+  const isWebView = window.matchMedia("(display-mode: standalone)").matches || /wv|webview/i.test(navigator.userAgent || "");
+  if (isWebView) {
+    showLoading("⏳ Owner Gmail Login खुल रहा है...", OWNER_EMAIL);
+    await signInWithRedirect(auth, provider);
+    return;
+  }
+  showLoading("⏳ Owner Gmail Login हो रहा है...", OWNER_EMAIL);
+  try {
+    const res = await signInWithPopup(auth, provider);
+    await completeOwnerLogin(res.user?.email || "", res.user?.displayName || "");
+  } catch (err) {
+    showToast("❌ Login Error: " + (err?.message || "Failed"));
+  } finally {
+    hideLoading(true);
+  }
+};
+
+getRedirectResult(auth).then(async (res) => {
+  if (res && res.user) await completeOwnerLogin(res.user.email || "", res.user.displayName || "");
+}).catch(() => {});
+
+window.logoutOwner = async function() {
+  if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
+  currentOwner = null;
+  try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+  try { await signOut(auth); } catch (_) {}
+  await renderOwnerScreen(false);
+};
+
+async function renderOwnerScreen(loggedIn) {
+  document.getElementById("portal-owner-login").style.display = loggedIn ? "none" : "block";
+  document.getElementById("portal-owner-dashboard").style.display = loggedIn ? "block" : "none";
+  document.getElementById("topLogoutBtn").style.display = loggedIn ? "inline-block" : "none";
+
+  if (loggedIn && currentOwner) {
+    document.getElementById("dashWelcome").innerText = `Namaste, ${currentOwner.name}!`;
+    document.getElementById("dashOwnerEmail").innerText = `✉️ ${currentOwner.email}`;
+    const feeInp = document.getElementById("ownerVisitingFeeInput");
+    const shareInp = document.getElementById("ownerStaffShareInput");
+    if (feeInp) feeInp.value = visitingFeeConfig || 200;
+    if (shareInp) shareInp.value = staffSharePercentConfig || 80;
+    document.getElementById("bannerConfigSub").innerText = `Visit Charge: ₹${visitingFeeConfig || 200} | Staff Share: ${staffSharePercentConfig || 80}%`;
+
+    if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} }
+    bookingsUnsub = onSnapshot(collection(db, "bookings"), (snap) => {
+      bookings = snap.docs.map(d => ({ docId: d.id, ...d.data() })).sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
+      document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected • Total Bookings: ${bookings.length}`;
+      renderOwnerAll();
+    });
+    renderOwnerAll();
+  }
+}
+
+window.saveOwnerConfig = async function() {
+  const fee = Number(document.getElementById("ownerVisitingFeeInput").value);
+  const share = Number(document.getElementById("ownerStaffShareInput").value);
+  if (!Number.isFinite(fee) || fee < 50) return showToast("⚠️ Visit Charge कम से कम ₹50 रखें।");
+  if (!Number.isFinite(share) || share < 10 || share > 100) return showToast("⚠️ Staff Share 10% से 100% के बीच रखें।");
+  showLoading("⏳ सेटिंग सेव हो रही है...", "कृपया प्रतीक्षा करें");
+  try {
+    await setDoc(doc(db, "settings", "appConfig"), { visitingFee: fee, staffSharePercent: share, updatedAt: Date.now() }, { merge: true });
+    visitingFeeConfig = fee;
+    staffSharePercentConfig = share;
+    document.getElementById("bannerConfigSub").innerText = `Visit Charge: ₹${fee} | Staff Share: ${share}%`;
+    renderOwnerAll();
+    showToast(`✅ Visit ₹${fee} aur Staff Share ${share}% save ho gaya!`);
+  } finally {
+    hideLoading(true);
+  }
+};
+
+function getPeriodBookings() {
+  const period = document.getElementById("ownerPeriodFilter")?.value || "all";
+  if (period === "all") return bookings;
+  const now = new Date();
+  const todayStr = getLocalTodayString();
+  const monthPrefix = todayStr.slice(0, 7);
+  return bookings.filter(b => {
+    const dStr = b.date || "";
+    if (period === "today") {
+      if (dStr === todayStr) return true;
+      const ms = getCreatedAtMs(b);
+      if (!ms) return false;
+      const dt = new Date(ms);
+      return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
+    }
+    if (period === "month") {
+      if (dStr.startsWith(monthPrefix)) return true;
+      const ms = getCreatedAtMs(b);
+      if (!ms) return false;
+      const dt = new Date(ms);
+      return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth();
+    }
+    return true;
+  });
+}
+
+window.exportBookingsCsv = function() {
+  const list = getPeriodBookings();
+  const headers = ["ID", "Date", "Branch", "Service", "Status", "CustomerName", "CustomerPhone", "Address", "PaymentMode", "UpiVerified", "AssignedWorker", "Amount"];
+  const rows = list.map(b => [
+    b.id || b.docId || "", b.date || "", b.branch || "", b.service || "", b.status || "Pending",
+    b.customerName || "", b.customerPhone || "", b.address || "", b.paymentMode || "",
+    b.upiVerified ? "Yes" : "No", b.assignedWorkerName || "", b.status === "Cancelled" ? 0 : getBookingAmount(b)
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ATS_Bookings_${getLocalTodayString()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("✅ CSV रिपोर्ट डाउनलोड हो गई है।");
+};
+
+function renderDocsGrid(rec) {
+  const cards = [
+    { label: "Aadhaar", url: rec.aadhaarPhotoUrl },
+    { label: "PAN", url: rec.panPhotoUrl },
+    { label: "Selfie", url: rec.selfiePhotoUrl },
+    { label: "Passbook", url: rec.passbookPhotoUrl }
+  ].filter(c => Boolean(c.url));
+  if (!cards.length) return "";
+  return `<div class="proof-grid">${cards.map(c => `<div class="proof-card"><strong>${c.label}</strong><img src="${escapeHtml(c.url)}" alt="${c.label}"/></div>`).join("")}</div>`;
+}
+
+function renderOwnerAll() {
+  const scoped = getPeriodBookings();
+  document.getElementById("statTotalOrders").innerText = scoped.length;
+  document.getElementById("statPaidOrders").innerText = scoped.filter(b => b.upiVerified && b.status !== "Cancelled").length;
+  document.getElementById("statCompleted").innerText = scoped.filter(b => b.status === "Completed").length;
+
+  let ver = 0, pend = 0;
+  scoped.forEach(b => {
+    if (b.status === "Cancelled") return;
+    const amt = getBookingAmount(b);
+    if (b.upiVerified) ver += amt; else pend += amt;
+  });
+  document.getElementById("statVerifiedRevenue").innerText = `₹${ver.toLocaleString("en-IN")}`;
+  document.getElementById("statPendingRevenue").innerText = `₹${pend.toLocaleString("en-IN")}`;
+
+  const bms = Object.values(bmProfiles).filter(isBmRegistered);
+  document.getElementById("ownerBmList").innerHTML = bms.length ? bms.map(bm => `
+    <div class="order-item">
+      <strong>👔 ${escapeHtml(bm.name)}</strong> • ${escapeHtml(bm.branch || "")}<br/>
+      📞 ${escapeHtml(bm.phone || "")} • PAN: ${escapeHtml(bm.panNumber || "")} • Aadhaar: XXXX-XXXX-${escapeHtml(bm.aadhaarLast4 || "")}
+      ${renderDocsGrid(bm)}
+    </div>
+  `).join("") : `<p style="font-size:12px; color:#64748b;">Abhi koi BM registered nahi hai.</p>`;
+
+  const workers = Object.values(workerProfiles).filter(isWorkerRegistered);
+  const onlineWorkers = workers.filter(isWorkerOnline);
+  document.getElementById("statOnlineWorkers").innerText = onlineWorkers.length;
+
+  document.getElementById("onlineWorkersList").innerHTML = onlineWorkers.length ? onlineWorkers.map(w => {
+    const k = getWorkerKey(w);
+    return `
+      <div class="order-item online-worker">
+        <div style="display:flex; justify-content:space-between;"><strong>🟢 ${escapeHtml(w.name)}</strong><span class="badge badge-paid">ONLINE</span></div>
+        <div>(${escapeHtml(w.subRole)}) • ${escapeHtml(w.branch || "")} • 📞 ${escapeHtml(w.phone || "")}</div>
+        <button type="button" class="btn btn-success btn-sm" onclick="openDirectOrderModal('${escapeHtml(k)}')">📦 Direct Book / Order Dein</button>
+      </div>
+    `;
+  }).join("") : `<p style="font-size:12px; color:#64748b;">Abhi koi Staff Online nahi hai.</p>`;
+
+  const jobCounts = {};
+  bookings.forEach(b => {
+    if (b.status === "Completed" && b.assignedWorkerPhone) {
+      const p = normalizePhone10(b.assignedWorkerPhone) || b.assignedWorkerPhone;
+      jobCounts[p] = (jobCounts[p] || 0) + 1;
+    }
+  });
+
+  document.getElementById("workersDirectoryList").innerHTML = workers.length ? workers.map(w => {
+    const p10 = normalizePhone10(w.phone);
+    const on = isWorkerOnline(w);
+    return `
+      <div class="order-item ${on ? "online-worker" : ""}">
+        <div style="display:flex; justify-content:space-between;">
+          <strong>👷 ${escapeHtml(w.name)}</strong>
+          <div><span class="badge ${on ? "badge-paid" : ""}">${on ? "🟢 Online" : "⚫ Offline"}</span> <span class="badge badge-jobs">Jobs: ${jobCounts[p10] || 0}</span></div>
+        </div>
+        <div>(${escapeHtml(w.subRole)}) • ${escapeHtml(w.branch || "")} • 📞 ${escapeHtml(p10 || "")}</div>
+        ${renderDocsGrid(w)}
+      </div>
+    `;
+  }).join("") : `<p style="font-size:12px; color:#64748b;">Abhi koi staff registered nahi hai.</p>`;
+
+  renderBookings();
+}
+
+window.openDirectOrderModal = function(workerKey) {
+  const w = Object.values(workerProfiles).find(x => getWorkerKey(x) === workerKey || normalizePhone10(x.phone) === workerKey);
+  if (!w) return;
+  activeDirectOrderWorkerPhone = normalizePhone10(w.phone) || getWorkerKey(w);
+  document.getElementById("directOrderWorkerMeta").innerText = `Online Staff: ${w.name} (${w.subRole})`;
+  document.getElementById("doDate").value = getLocalTodayString();
+  document.getElementById("doAmount").value = visitingFeeConfig || 200;
+  document.getElementById("directOrderModal").classList.add("open");
+};
+
+window.closeDirectOrderModal = function() {
+  activeDirectOrderWorkerPhone = null;
+  document.getElementById("directOrderModal").classList.remove("open");
+};
+
+window.submitOwnerDirectOrder = async function(e) {
+  e.preventDefault();
+  const w = Object.values(workerProfiles).find(x => (normalizePhone10(x.phone) || getWorkerKey(x)) === activeDirectOrderWorkerPhone);
+  if (!w) return;
+  const custPhone = normalizePhone10(document.getElementById("doCustPhone").value);
+  if (!isValidIndianMobile10(custPhone)) return showToast("⚠️ Sahi 10-digit customer mobile number daalein.");
+  showLoading("⏳ डायरेक्ट ऑर्डर बुक हो रहा है...", "कृपया प्रतीक्षा करें");
+  try {
+    const id = "ATS" + Date.now().toString().slice(-6);
+    const amount = Number(document.getElementById("doAmount").value) || (visitingFeeConfig || 200);
+    const branch = document.getElementById("doBranch").value;
+    await setDoc(doc(db, "bookings", id), {
+      id, docId: id,
+      customerName: document.getElementById("doCustName").value.trim(),
+      customerPhone: custPhone,
+      branch,
+      branchCode: BRANCH_CODES[branch] || "KGG",
+      service: document.getElementById("doService").value,
+      address: document.getElementById("doAddress").value.trim(),
+      date: document.getElementById("doDate").value,
+      paymentMode: "Owner Direct Order",
+      txnId: "DIRECT-ASSIGN",
+      upiVerified: false,
+      status: "Assigned",
+      visitingFee: amount,
+      partAmount: 0,
+      partDetails: "",
+      finalAmount: amount,
+      assignedWorkerName: w.name,
+      assignedWorkerPhone: normalizePhone10(w.phone) || "",
+      createdAt: Date.now()
+    });
+    e.target.reset();
+    closeDirectOrderModal();
+    showToast(`✅ Booking #${id} ${w.name} ko assign ho gayi!`);
+  } finally {
+    hideLoading(true);
+  }
+};
+
+window.renderBookings = function() {
+  const br = document.getElementById("dashBranchFilter").value;
+  const st = document.getElementById("dashStatusFilter").value;
+  const q = (document.getElementById("bookingSearchInput").value || "").trim().toLowerCase();
+  const list = bookings.filter(b => {
+    const okBr = br === "All" || b.branch === br;
+    const okSt = st === "All" || (b.status || "Pending") === st;
+    const okQ = !q || [b.id, b.service, b.customerName, b.customerPhone, b.address, b.assignedWorkerName].some(v => String(v || "").toLowerCase().includes(q));
+    return okBr && okSt && okQ;
+  });
+
+  document.getElementById("ordersList").innerHTML = list.length ? list.map(b => {
+    const dk = escapeHtml(b.docId || b.id);
+    return `
+      <div class="order-item">
+        <div style="display:flex; justify-content:space-between;"><strong>#${escapeHtml(b.id)} - ${escapeHtml(b.service)}</strong><span class="badge">${escapeHtml(b.status || "Pending")}</span></div>
+        <div><strong>Total Bill:</strong> ₹${getBookingAmount(b)} | <strong>Branch:</strong> ${escapeHtml(b.branch || "")}</div>
+        <div><strong>Customer:</strong> ${escapeHtml(b.customerName || "")} | 📞 ${escapeHtml(b.customerPhone || "")}</div>
+        <div><strong>Address:</strong> ${escapeHtml(b.address || "")}</div>
+        ${b.assignedWorkerName ? `<div><strong>Staff:</strong> ${escapeHtml(b.assignedWorkerName)} (${escapeHtml(b.assignedWorkerPhone || "")})</div>` : ""}
+        <div class="owner-tools">
+          <button class="btn btn-success btn-sm" onclick="verifyUpi('${dk}')">✔️ Verify UPI</button>
+          <button class="btn btn-warning btn-sm" onclick="openAssignModal('${dk}')">👷 Assign</button>
+          <button class="btn btn-dark btn-sm" onclick="completeBooking('${dk}')">✅ Complete</button>
+          <button class="btn btn-sm" onclick="openBillModal('${dk}')">🧾 Bill</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteBooking('${dk}')">🗑️ Delete</button>
+        </div>
+      </div>
+    `;
+  }).join("") : `<p style="font-size:12px; color:#64748b;">Koi booking nahi mili.</p>`;
+};
+
+window.verifyUpi = async function(docId) {
+  await updateDoc(doc(db, "bookings", docId), { upiVerified: true });
+  showToast("✅ UPI Verified!");
+};
+window.completeBooking = async function(docId) {
+  await updateDoc(doc(db, "bookings", docId), { status: "Completed" });
+  showToast("✅ Booking Completed!");
+};
+window.deleteBooking = async function(docId) {
+  const ok = await askConfirm("Kya aap is booking ko permanently delete karna chahte hain?");
+  if (!ok) return;
+  await deleteDoc(doc(db, "bookings", docId));
+  showToast("🗑️ Booking delete ho gayi.");
+};
+
+window.openAssignModal = function(docId) {
+  const b = bookings.find(x => (x.docId || x.id) === docId);
+  if (!b) return;
+  activeAssignBookingId = docId;
+  document.getElementById("assignBookingMeta").innerText = `Booking #${b.id} — ${b.service}`;
+  const list = Object.values(workerProfiles).filter(isWorkerRegistered);
+  document.getElementById("assignWorkerSelect").innerHTML = list.length ? list.map(w => {
+    const p = normalizePhone10(w.phone) || getWorkerKey(w);
+    return `<option value="${escapeHtml(p)}" ${b.assignedWorkerPhone === p ? "selected" : ""}>${escapeHtml(w.name)} (${escapeHtml(w.subRole)})</option>`;
+  }).join("") : `<option value="">Koi staff nahi</option>`;
+  document.getElementById("assignModal").classList.add("open");
+};
+
+window.closeAssignModal = function() {
+  activeAssignBookingId = null;
+  document.getElementById("assignModal").classList.remove("open");
+};
+
+window.confirmAssignWorker = async function() {
+  if (!activeAssignBookingId) return;
+  const p = document.getElementById("assignWorkerSelect").value;
+  const w = Object.values(workerProfiles).find(x => (normalizePhone10(x.phone) || getWorkerKey(x)) === p);
+  if (!w) return showToast("⚠️ Staff chunein.");
+  await updateDoc(doc(db, "bookings", activeAssignBookingId), {
+    status: "Assigned",
+    assignedWorkerName: w.name,
+    assignedWorkerPhone: normalizePhone10(w.phone) || ""
+  });
+  closeAssignModal();
+  showToast(`✅ ${w.name} ko booking assign ho gayi!`);
+};
+
+window.openBillModal = function(docId) {
+  const b = bookings.find(x => (x.docId || x.id) === docId);
+  if (!b) return;
+  document.getElementById("billContent").innerHTML = `
+    <div class="bill-row"><span>Booking ID:</span><strong>${escapeHtml(b.id || docId)}</strong></div>
+    <div class="bill-row"><span>Customer:</span><span>${escapeHtml(b.customerName || "")} (${escapeHtml(b.customerPhone || "")})</span></div>
+    <div class="bill-row"><span>Service:</span><strong>${escapeHtml(b.service || "")}</strong></div>
+    <div class="bill-row"><span>Total Bill:</span><strong style="color:#16a34a;">₹${getBookingAmount(b)}</strong></div>
+  `;
+  document.getElementById("billModal").classList.add("open");
+};
+
+window.closeBillModal = function() {
+  document.getElementById("billModal").classList.remove("open");
+};
+
+onSnapshot(doc(db, "settings", "appConfig"), (snap) => {
+  if (snap.exists()) {
+    if (typeof snap.data().visitingFee === "number") visitingFeeConfig = snap.data().visitingFee;
+    if (typeof snap.data().staffSharePercent === "number") staffSharePercentConfig = snap.data().staffSharePercent;
+    if (currentOwner) renderOwnerAll();
+  }
+}, () => {});
+
+onSnapshot(collection(db, "workerProfiles"), (snap) => {
+  const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); workerProfiles = m;
+  if (currentOwner) renderOwnerAll();
+}, () => {});
+
+onSnapshot(collection(db, "bmProfiles"), (snap) => {
+  const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); bmProfiles = m;
+  if (currentOwner) renderOwnerAll();
+}, () => {});
+
+onSnapshot(collection(db, "workerLocations"), (snap) => {
+  const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); workerLocations = m;
+  if (currentOwner) renderOwnerAll();
+}, () => {});
+
+window.addEventListener("online", () => { document.getElementById("offlineBanner").style.display = "none"; });
+window.addEventListener("offline", () => { document.getElementById("offlineBanner").style.display = "block"; });
+if (!navigator.onLine) document.getElementById("offlineBanner").style.display = "block";
+
+try {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (raw) {
+    const s = JSON.parse(raw);
+    if (s && s.email === OWNER_EMAIL) {
+      currentOwner = s;
+      renderOwnerScreen(true);
+    } else {
+      renderOwnerScreen(false);
+    }
+  } else {
+    renderOwnerScreen(false);
+  }
+} catch (_) {
+  renderOwnerScreen(false);
+}
+</script>
+</body>
+</html>
