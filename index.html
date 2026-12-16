@@ -421,8 +421,6 @@ import {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -652,28 +650,12 @@ window.loginOwnerWithGoogle = async function() {
     const res = await signInWithPopup(auth, provider);
     await completeOwnerLogin(res.user?.email || "", res.user?.displayName || "");
   } catch (err) {
-    if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
-      try {
-        await signInWithRedirect(auth, provider);
-        return;
-      } catch (redirErr) {
-        recordDebug("loginOwnerWithGoogle redir", `${redirErr?.code || ""} ${redirErr?.message || redirErr}`, true);
-        showToast("❌ Login Error: " + (redirErr?.message || "Redirect Failed"));
-      }
-    } else {
-      recordDebug("loginOwnerWithGoogle", `${err?.code || ""} ${err?.message || err}`, true);
-      showToast("❌ Login Error: " + (err?.message || "Failed"));
-    }
+    recordDebug("loginOwnerWithGoogle", `${err?.code || ""} ${err?.message || err}`, true);
+    showToast("❌ Login Error: WebView/Browser me Popup allow karein (" + (err?.code || "Popup Failed") + ")");
   } finally {
     stopLoadingSafety();
   }
 };
-
-getRedirectResult(auth).then(async (res) => {
-  if (res && res.user) await completeOwnerLogin(res.user.email || "", res.user.displayName || "");
-}).catch((err) => {
-  recordDebug("getRedirectResult", `${err?.code || ""} ${err?.message || err}`, true);
-});
 
 window.logoutOwner = async function() {
   if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
