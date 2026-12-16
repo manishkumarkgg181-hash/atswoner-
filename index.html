@@ -94,7 +94,6 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
 .btn-success { background: var(--success); }
 .btn-warning { background: var(--secondary); color: #000; }
 .btn-danger { background: var(--danger); }
-.btn-loc { background: #0284c7; color: #fff; }
 .btn-dark { background: #334155; color: #fff; }
 .btn-sm { padding: 6px 10px; font-size: 12px; width: auto; margin-right: 5px; margin-top: 6px; }
 .row-inline { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -141,6 +140,13 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
   gap: 8px;
   margin-bottom: 10px;
 }
+.divider-or {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  margin: 12px 0;
+}
 .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
 .stat-box { background: white; padding: 12px; border-radius: 10px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-top: 3px solid var(--accent); }
 .stat-box.green { border-top-color: var(--success); }
@@ -154,7 +160,6 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
 .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #e2e8f0; color: #1e293b; }
 .badge-paid { background: #dcfce7; color: #166534; }
 .badge-jobs { background: #dbeafe; color: #1e40af; }
-.badge-cancel { background: #fee2e2; color: #991b1b; }
 .owner-tools { background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 8px; margin-top: 8px; }
 .proof-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .proof-card { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; text-align: center; font-size: 11px; }
@@ -206,13 +211,27 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
     <div class="card">
       <h3>👑 Owner Panel Login</h3>
       <div class="info-box">
-        Owner panel sirf <strong>apnatechnicalservice@gmail.com</strong> Gmail account se hi khulega.
+        Owner panel sirf <strong>apnatechnicalservice@gmail.com</strong> ke liye hai। WebView में अटकने से बचने के लिए नीचे <strong>Gmail + Password</strong> से सीधे लॉगिन करें।
       </div>
+
       <label>Owner Name</label>
       <input type="text" id="ownerNameInput" value="Owner" required />
-      <button type="button" class="google-btn" id="ownerGoogleBtn" onclick="loginOwnerWithGoogle()">
+
+      <label>Owner Gmail ID</label>
+      <input type="email" id="ownerEmailInput" value="apnatechnicalservice@gmail.com" readonly />
+
+      <label>Owner Password (Firebase Auth)</label>
+      <input type="password" id="ownerPassInput" placeholder="Apna Owner Password daalein" />
+
+      <button type="button" class="btn btn-success" onclick="loginOwnerWithEmailPass()">
+        🔐 Login with Gmail &amp; Password (WebView Safe)
+      </button>
+
+      <div class="divider-or">— YA (Browser / Chrome Ke Liye) —</div>
+
+      <button type="button" class="google-btn" id="ownerGoogleBtn" onclick="loginOwnerWithGoogleRedirect()">
         <span style="font-size:18px;">🔵</span>
-        <span>Continue with apnatechnicalservice@gmail.com</span>
+        <span>Continue with Google Redirect</span>
       </button>
     </div>
   </div>
@@ -419,7 +438,9 @@ import {
   browserLocalPersistence,
   onAuthStateChanged,
   GoogleAuthProvider,
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signInWithEmailAndPassword,
   signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -638,22 +659,51 @@ async function completeOwnerLogin(email, displayName) {
   await renderOwnerScreen(true);
 }
 
-window.loginOwnerWithGoogle = async function() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account", login_hint: OWNER_EMAIL });
+// 1) WebView-Safe Direct Email + Password Login (No popup/redirect issue)
+window.loginOwnerWithEmailPass = async function() {
+  const email = (document.getElementById("ownerEmailInput")?.value || "").trim().toLowerCase();
+  const pass = (document.getElementById("ownerPassInput")?.value || "").trim();
+  if (email !== OWNER_EMAIL) return showToast(`❌ Sirf ${OWNER_EMAIL} allowed hai।`);
+  if (!pass) return showToast("⚠️ Apna Owner Password daalein।");
 
-  startLoadingWithSafety("⏳ Owner Gmail Login हो रहा है...", OWNER_EMAIL, 10000);
+  startLoadingWithSafety("⏳ Owner Login हो रहा है...", OWNER_EMAIL, 10000);
   try {
     await setPersistence(auth, browserLocalPersistence);
-    const res = await signInWithPopup(auth, provider);
-    await completeOwnerLogin(res.user?.email || "", res.user?.displayName || "");
+    const res = await signInWithEmailAndPassword(auth, email, pass);
+    await completeOwnerLogin(res.user?.email || email, res.user?.displayName || "Owner");
   } catch (err) {
-    recordDebug("loginOwnerWithGoogle", `${err?.code || ""} ${err?.message || err}`, true);
-    showToast("❌ Login Error: WebView/Browser me Popup allow karein (" + (err?.code || "Popup Failed") + ")");
+    recordDebug("loginOwnerWithEmailPass", `${err?.code || ""} ${err?.message || err}`, true);
+    showToast("❌ Login Failed: " + (err?.code || "Wrong Password / Auth Not Enabled"));
   } finally {
     stopLoadingSafety();
   }
 };
+
+// 2) Google Redirect Login (Instead of Popup)
+window.loginOwnerWithGoogleRedirect = async function() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account", login_hint: OWNER_EMAIL });
+  startLoadingWithSafety("⏳ Google Login पर जा रहे हैं...", OWNER_EMAIL, 10000);
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+    await signInWithRedirect(auth, provider);
+  } catch (err) {
+    stopLoadingSafety();
+    recordDebug("loginOwnerWithGoogleRedirect", `${err?.code || ""} ${err?.message || err}`, true);
+    showToast("❌ Redirect Error: " + (err?.code || "Failed"));
+  }
+};
+
+// Handle Google Redirect Return
+getRedirectResult(auth)
+  .then(async (res) => {
+    if (res && res.user) {
+      await completeOwnerLogin(res.user.email || "", res.user.displayName || "");
+    }
+  })
+  .catch((err) => {
+    recordDebug("getRedirectResult", `${err?.code || ""} ${err?.message || err}`, true);
+  });
 
 window.logoutOwner = async function() {
   if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
