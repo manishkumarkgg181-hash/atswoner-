@@ -161,7 +161,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
       <h1>🛠️ Apna Technical Services</h1>
       <span class="badge-pill">Owner Control</span>
     </div>
-    <div class="banner-sub" id="bannerConfigSub">Visit Charge: ₹200 | All 4 Branches Live Control</div>
+    <div class="banner-sub" id="bannerConfigSub">Visit Charge: ₹200 | Split: 30/70 | All 4 Branches Live Control</div>
   </div>
 
   <!-- OWNER LOGIN -->
@@ -186,7 +186,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
       <div>
         <strong id="dashWelcome">Welcome, Owner!</strong>
         <div id="dashOwnerEmail" style="font-size:11.5px; color:#15803d;"></div>
-        <div style="font-size:12px; color:#64748b;">All 4 Branches Live Control</div>
+        <div style="font-size:12px; color:#64748b;">Khagaria • Maheshkhunt • Beldaur • Alamnagar - Khurhan</div>
       </div>
       <button type="button" class="btn btn-danger btn-sm" style="margin-top:0;" onclick="logoutOwner()">Logout</button>
     </div>
@@ -200,6 +200,13 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
         <input type="number" id="ownerStaffShareInput" min="10" max="100" step="1" placeholder="Staff Share %" />
         <button type="button" class="btn btn-success btn-sm" style="margin-top:0; white-space:nowrap;" onclick="saveOwnerConfig()">💾 Save</button>
       </div>
+
+      <label>Shared Manager PIN (BM, Tech, Mistri, Lever Ke Liye)</label>
+      <div class="row-inline">
+        <input type="text" id="ownerManagerPinInput" placeholder="4-6 digit Manager PIN daalein" maxlength="12" />
+        <button type="button" class="btn btn-warning btn-sm" style="margin-top:0; white-space:nowrap;" onclick="saveManagerPinConfig()">🔐 Save PIN</button>
+      </div>
+
       <label>Period Filter:</label>
       <select id="ownerPeriodFilter" onchange="renderOwnerAll()">
         <option value="all">Sabhi Bookings (All Time)</option>
@@ -406,7 +413,8 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 
 let visitingFeeConfig = 200;
-let staffSharePercentConfig = 80;
+let staffSharePercentConfig = 70;
+let currentManagerPin = "";
 let currentOwner = null;
 let bookings = [];
 let bookingsUnsub = null;
@@ -492,12 +500,28 @@ function isBmRegistered(b) {
   return Boolean(b && b.isRegistered === true && b.name && (b.aadhaarLast4 || b.aadhaarNumber) && b.panNumber);
 }
 function getWorkerKey(w) { return w.docKey || w.phone || ""; }
+function getWorkerLocation(w) {
+  const k = getWorkerKey(w);
+  const p = normalizePhone10(w.phone);
+  return workerLocations[k] || workerLocations[p] || null;
+}
 function isWorkerOnline(w) {
   const k = getWorkerKey(w);
   const prof = workerProfiles[k] || w || {};
-  const loc = workerLocations[k] || workerLocations[prof.phone];
+  const loc = getWorkerLocation(prof);
   const recent = loc && typeof loc.updatedAt === "number" && (Date.now() - loc.updatedAt) <= ONLINE_STALE_MS;
   return Boolean(prof.isOnline === true && recent);
+}
+function renderGpsLinkHtml(w) {
+  const loc = getWorkerLocation(w);
+  if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") return "";
+  return ` • <a href="https://maps.google.com/?q=${encodeURIComponent(loc.lat)},${encodeURIComponent(loc.lng)}" target="_blank" rel="noopener">📍 Live GPS</a>`;
+}
+
+function updateBannerSummary() {
+  const share = staffSharePercentConfig || 70;
+  const ownerShare = 100 - share;
+  document.getElementById("bannerConfigSub").innerText = `Visit Charge: ₹${visitingFeeConfig || 200} | Split: ${ownerShare}/${share} | All 4 Branches Live Control`;
 }
 
 async function completeOwnerLogin(email, displayName) {
@@ -560,9 +584,11 @@ async function renderOwnerScreen(loggedIn) {
     document.getElementById("dashOwnerEmail").innerText = `✉️ ${currentOwner.email}`;
     const feeInp = document.getElementById("ownerVisitingFeeInput");
     const shareInp = document.getElementById("ownerStaffShareInput");
+    const pinInp = document.getElementById("ownerManagerPinInput");
     if (feeInp) feeInp.value = visitingFeeConfig || 200;
-    if (shareInp) shareInp.value = staffSharePercentConfig || 80;
-    document.getElementById("bannerConfigSub").innerText = `Visit Charge: ₹${visitingFeeConfig || 200} | Staff Share: ${staffSharePercentConfig || 80}%`;
+    if (shareInp) shareInp.value = staffSharePercentConfig || 70;
+    if (pinInp && currentManagerPin && !pinInp.value) pinInp.value = currentManagerPin;
+    updateBannerSummary();
 
     if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} }
     bookingsUnsub = onSnapshot(collection(db, "bookings"), (snap) => {
@@ -584,9 +610,22 @@ window.saveOwnerConfig = async function() {
     await setDoc(doc(db, "settings", "appConfig"), { visitingFee: fee, staffSharePercent: share, updatedAt: Date.now() }, { merge: true });
     visitingFeeConfig = fee;
     staffSharePercentConfig = share;
-    document.getElementById("bannerConfigSub").innerText = `Visit Charge: ₹${fee} | Staff Share: ${share}%`;
+    updateBannerSummary();
     renderOwnerAll();
     showToast(`✅ Visit ₹${fee} aur Staff Share ${share}% save ho gaya!`);
+  } finally {
+    hideLoading(true);
+  }
+};
+
+window.saveManagerPinConfig = async function() {
+  const pinVal = (document.getElementById("ownerManagerPinInput")?.value || "").trim();
+  if (!pinVal || pinVal.length < 4) return showToast("⚠️ कम से कम 4 अंकों का Manager PIN डालें।");
+  showLoading("⏳ Manager PIN सेव हो रहा है...", "कृपया प्रतीक्षा करें");
+  try {
+    await setDoc(doc(db, "settings", "panelPins"), { managerPin: pinVal, updatedAt: Date.now() }, { merge: true });
+    currentManagerPin = pinVal;
+    showToast("✅ Shared Manager PIN Firebase में सेव हो गया!");
   } finally {
     hideLoading(true);
   }
@@ -681,7 +720,7 @@ function renderOwnerAll() {
     return `
       <div class="order-item online-worker">
         <div style="display:flex; justify-content:space-between;"><strong>🟢 ${escapeHtml(w.name)}</strong><span class="badge badge-paid">ONLINE</span></div>
-        <div>(${escapeHtml(w.subRole)}) • ${escapeHtml(w.branch || "")} • 📞 ${escapeHtml(w.phone || "")}</div>
+        <div>(${escapeHtml(w.subRole)}) • ${escapeHtml(w.branch || "")} • 📞 ${escapeHtml(w.phone || "")}${renderGpsLinkHtml(w)}</div>
         <button type="button" class="btn btn-success btn-sm" onclick="openDirectOrderModal('${escapeHtml(k)}')">📦 Direct Book / Order Dein</button>
       </div>
     `;
@@ -704,7 +743,7 @@ function renderOwnerAll() {
           <strong>👷 ${escapeHtml(w.name)}</strong>
           <div><span class="badge ${on ? "badge-paid" : ""}">${on ? "🟢 Online" : "⚫ Offline"}</span> <span class="badge badge-jobs">Jobs: ${jobCounts[p10] || 0}</span></div>
         </div>
-        <div>(${escapeHtml(w.subRole)}) • ${escapeHtml(w.branch || "")} • 📞 ${escapeHtml(p10 || "")}</div>
+        <div>(${escapeHtml(w.subRole)}) • ${escapeHtml(w.branch || "")} • 📞 ${escapeHtml(p10 || "")}${renderGpsLinkHtml(w)}</div>
         ${renderDocsGrid(w)}
       </div>
     `;
@@ -850,11 +889,33 @@ window.confirmAssignWorker = async function() {
 window.openBillModal = function(docId) {
   const b = bookings.find(x => (x.docId || x.id) === docId);
   if (!b) return;
+  const total = getBookingAmount(b);
+  const vFee = Number(b.visitingFee ?? (visitingFeeConfig || 200)) || 0;
+  const pAmt = Number(b.partAmount ?? 0) || 0;
+  const staffPct = staffSharePercentConfig || 70;
+  const ownerPct = 100 - staffPct;
+  const staffAmt = b.staffShare ?? Math.round(total * (staffPct / 100));
+  const ownerAmt = b.companyShare ?? (total - staffAmt);
+
   document.getElementById("billContent").innerHTML = `
-    <div class="bill-row"><span>Booking ID:</span><strong>${escapeHtml(b.id || docId)}</strong></div>
+    <div class="bill-row"><span>Booking ID:</span><strong>#${escapeHtml(b.id || docId)}</strong></div>
+    <div class="bill-row"><span>Date:</span><span>${escapeHtml(b.date || "")}</span></div>
+    <div class="bill-row"><span>Branch:</span><span>${escapeHtml(b.branch || "")}</span></div>
     <div class="bill-row"><span>Customer:</span><span>${escapeHtml(b.customerName || "")} (${escapeHtml(b.customerPhone || "")})</span></div>
+    <div class="bill-row"><span>Address:</span><span>${escapeHtml(b.address || "")}</span></div>
     <div class="bill-row"><span>Service:</span><strong>${escapeHtml(b.service || "")}</strong></div>
-    <div class="bill-row"><span>Total Bill:</span><strong style="color:#16a34a;">₹${getBookingAmount(b)}</strong></div>
+    <div class="bill-row"><span>Visit Charge:</span><span>₹${vFee}</span></div>
+    <div class="bill-row"><span>Samaan Charge:</span><span>₹${pAmt}${b.partDetails ? ` (${escapeHtml(b.partDetails)})` : ""}</span></div>
+    <div class="bill-row"><span>Total Bill:</span><strong style="color:#16a34a;">₹${total}</strong></div>
+    <div class="bill-row"><span>Staff Share (${staffPct}%):</span><strong>₹${staffAmt}</strong></div>
+    <div class="bill-row"><span>Owner Share (${ownerPct}%):</span><strong>₹${ownerAmt}</strong></div>
+    <div class="bill-row"><span>Status:</span><strong>${escapeHtml(b.status || "Pending")}</strong></div>
+  `;
+
+  const waMsg = `*Apna Technical Services Bill*\nBooking #${b.id || docId}\nCustomer: ${b.customerName || ""} (${b.customerPhone || ""})\nService: ${b.service || ""}\nTotal Bill: ₹${total}\nStatus: ${b.status || "Pending"}`;
+  const waTargetPhone = isValidIndianMobile10(normalizePhone10(b.customerPhone)) ? `91${normalizePhone10(b.customerPhone)}` : "919693654168";
+  document.getElementById("billWhatsappBtnWrap").innerHTML = `
+    <a href="https://wa.me/${waTargetPhone}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener" class="btn btn-success btn-sm" style="width:100%; margin-top:0;">📲 WhatsApp Par Bill Bhejein</a>
   `;
   document.getElementById("billModal").classList.add("open");
 };
@@ -867,7 +928,25 @@ onSnapshot(doc(db, "settings", "appConfig"), (snap) => {
   if (snap.exists()) {
     if (typeof snap.data().visitingFee === "number") visitingFeeConfig = snap.data().visitingFee;
     if (typeof snap.data().staffSharePercent === "number") staffSharePercentConfig = snap.data().staffSharePercent;
-    if (currentOwner) renderOwnerAll();
+    updateBannerSummary();
+    if (currentOwner) {
+      const feeInp = document.getElementById("ownerVisitingFeeInput");
+      const shareInp = document.getElementById("ownerStaffShareInput");
+      if (feeInp && document.activeElement !== feeInp) feeInp.value = visitingFeeConfig;
+      if (shareInp && document.activeElement !== shareInp) shareInp.value = staffSharePercentConfig;
+      renderOwnerAll();
+    }
+  }
+}, () => {});
+
+onSnapshot(doc(db, "settings", "panelPins"), (snap) => {
+  if (snap.exists()) {
+    const pin = String(snap.data()?.managerPin || "").trim();
+    if (pin) {
+      currentManagerPin = pin;
+      const pinInp = document.getElementById("ownerManagerPinInput");
+      if (pinInp && document.activeElement !== pinInp && !pinInp.value) pinInp.value = pin;
+    }
   }
 }, () => {});
 
@@ -889,6 +968,8 @@ onSnapshot(collection(db, "workerLocations"), (snap) => {
 window.addEventListener("online", () => { document.getElementById("offlineBanner").style.display = "none"; });
 window.addEventListener("offline", () => { document.getElementById("offlineBanner").style.display = "block"; });
 if (!navigator.onLine) document.getElementById("offlineBanner").style.display = "block";
+
+updateBannerSummary();
 
 try {
   const raw = localStorage.getItem(SESSION_KEY);
