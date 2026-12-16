@@ -101,6 +101,30 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
 .row-inline input { margin-bottom: 0; }
 .filter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .info-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px; border-radius: 8px; font-size: 12px; margin-bottom: 11px; line-height: 1.45; }
+.debug-box {
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1.5px solid #f59e0b;
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.debug-box.has-error {
+  border-color: #ef4444;
+  background: #1c1014;
+  color: #fecaca;
+}
+.debug-log-pre {
+  white-space: pre-wrap;
+  font-family: monospace;
+  font-size: 11px;
+  margin-top: 6px;
+  max-height: 140px;
+  overflow-y: auto;
+}
 .google-btn {
   width: 100%;
   padding: 12px;
@@ -142,7 +166,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
 .bill-header { border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 10px; text-align: center; }
 .bill-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
 @media print {
-  .modal-backdrop button, .logout-top-btn, .offline-banner, .toast-banner, #confirmModal, #atsGlobalLoader { display: none !important; }
+  .modal-backdrop button, .logout-top-btn, .offline-banner, .toast-banner, #confirmModal, #atsGlobalLoader, .debug-box { display: none !important; }
 }
 </style>
 </head>
@@ -162,6 +186,19 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
       <span class="badge-pill">Owner Control</span>
     </div>
     <div class="banner-sub" id="bannerConfigSub">Visit Charge: ₹200 | Split: 30/70 | All 4 Branches Live Control</div>
+  </div>
+
+  <div class="container" style="padding-bottom:0;">
+    <div id="atsDebugBox" class="debug-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <strong style="color:#facc15;">🩺 Live Debug / Error Monitor (DB: aapdp)</strong>
+        <div>
+          <button type="button" class="btn btn-warning btn-sm" style="margin-top:0; padding:3px 8px; font-size:11px;" onclick="copyDebugLog()">📋 Copy</button>
+          <button type="button" class="btn btn-dark btn-sm" style="margin-top:0; padding:3px 8px; font-size:11px;" onclick="clearDebugLog()">🧹 Clear</button>
+        </div>
+      </div>
+      <pre id="atsDebugLogText" class="debug-log-pre">Ready. Koi error aane par yahan detail dikhegi.</pre>
+    </div>
   </div>
 
   <!-- OWNER LOGIN -->
@@ -375,12 +412,13 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth,
   setPersistence,
   browserLocalPersistence,
   signInAnonymously,
+  onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
@@ -397,6 +435,7 @@ const firebaseConfig = {
   appId: "1:799588192664:android:85fa9b30bbab6095d5dbed"
 };
 
+const FIRESTORE_DB_ID = "aapdp";
 const OWNER_EMAIL = "apnatechnicalservice@gmail.com";
 const SESSION_KEY = "ats_owner_app_session_v1";
 const ONLINE_STALE_MS = 30 * 60 * 1000;
@@ -409,7 +448,10 @@ const BRANCH_CODES = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const db = initializeFirestore(app, {
+  experimentalForceLongPolling: true,
+  useFetchStreams: false
+}, FIRESTORE_DB_ID);
 const auth = getAuth(app);
 
 let visitingFeeConfig = 200;
@@ -425,6 +467,49 @@ let activeAssignBookingId = null;
 let activeDirectOrderWorkerPhone = null;
 let toastTimer = null;
 let loaderCount = 0;
+let loadingSafetyTimer = null;
+const debugLogs = [];
+
+function recordDebug(stage, detail = "", isError = false) {
+  const t = new Date().toLocaleTimeString();
+  const prefix = isError ? "❌ ERR" : "ℹ️ LOG";
+  const line = `[${t}] ${prefix} | ${stage}${detail ? " -> " + detail : ""}`;
+  debugLogs.unshift(line);
+  if (debugLogs.length > 25) debugLogs.length = 25;
+  const box = document.getElementById("atsDebugBox");
+  const pre = document.getElementById("atsDebugLogText");
+  if (pre) pre.innerText = debugLogs.join("\n");
+  if (box && isError) box.classList.add("has-error");
+}
+
+window.clearDebugLog = function() {
+  debugLogs.length = 0;
+  const box = document.getElementById("atsDebugBox");
+  const pre = document.getElementById("atsDebugLogText");
+  if (box) box.classList.remove("has-error");
+  if (pre) pre.innerText = "Log cleared. Koi error aane par yahan detail dikhegi.";
+};
+
+window.copyDebugLog = async function() {
+  const text = debugLogs.join("\n") || "No logs";
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("✅ Debug log copy ho gaya!");
+  } catch (_) {
+    showToast("⚠️ Log select karke copy karein.");
+  }
+};
+
+window.addEventListener("error", (ev) => {
+  recordDebug("window.error", `${ev.message || "Error"} (${ev.filename || ""}:${ev.lineno || ""})`, true);
+  stopLoadingSafety();
+});
+
+window.addEventListener("unhandledrejection", (ev) => {
+  const r = ev.reason || {};
+  recordDebug("unhandledrejection", `${r.code || ""} ${r.message || String(r)}`.trim(), true);
+  stopLoadingSafety();
+});
 
 function ensureLoader() {
   let el = document.getElementById("atsGlobalLoader");
@@ -451,6 +536,24 @@ function hideLoading(force = false) {
     const el = document.getElementById("atsGlobalLoader");
     if (el) el.style.display = "none";
   }
+}
+
+function startLoadingWithSafety(title, sub, timeoutMs = 10000) {
+  showLoading(title, sub);
+  if (loadingSafetyTimer) clearTimeout(loadingSafetyTimer);
+  loadingSafetyTimer = setTimeout(() => {
+    stopLoadingSafety();
+    recordDebug("TIMEOUT_10S", "10 second me response nahi mila. Auth/Firestore(aapdp)/Network check karein.", true);
+    showToast("⚠️ 10s में जवाब नहीं आया। Debug बॉक्स देखें।");
+  }, timeoutMs);
+}
+
+function stopLoadingSafety() {
+  if (loadingSafetyTimer) {
+    clearTimeout(loadingSafetyTimer);
+    loadingSafetyTimer = null;
+  }
+  hideLoading(true);
 }
 
 function showToast(msg) {
@@ -527,6 +630,7 @@ function updateBannerSummary() {
 async function completeOwnerLogin(email, displayName) {
   if ((email || "").trim().toLowerCase() !== OWNER_EMAIL) {
     try { await signOut(auth); } catch (_) {}
+    recordDebug("completeOwnerLogin", `Rejected email: ${email}`, true);
     showToast(`❌ Owner Panel sirf ${OWNER_EMAIL} se hi khulega!`);
     return;
   }
@@ -534,6 +638,7 @@ async function completeOwnerLogin(email, displayName) {
   const name = document.getElementById("ownerNameInput")?.value.trim() || displayName || "Owner";
   currentOwner = { name, email: OWNER_EMAIL };
   try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentOwner)); } catch (_) {}
+  recordDebug("completeOwnerLogin", `Owner logged in (${OWNER_EMAIL}) -> DB: ${FIRESTORE_DB_ID}`);
   await renderOwnerScreen(true);
 }
 
@@ -541,7 +646,7 @@ window.loginOwnerWithGoogle = async function() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account", login_hint: OWNER_EMAIL });
 
-  showLoading("⏳ Owner Gmail Login हो रहा है...", OWNER_EMAIL);
+  startLoadingWithSafety("⏳ Owner Gmail Login हो रहा है...", OWNER_EMAIL, 10000);
   try {
     await setPersistence(auth, browserLocalPersistence);
     const res = await signInWithPopup(auth, provider);
@@ -552,19 +657,23 @@ window.loginOwnerWithGoogle = async function() {
         await signInWithRedirect(auth, provider);
         return;
       } catch (redirErr) {
+        recordDebug("loginOwnerWithGoogle redir", `${redirErr?.code || ""} ${redirErr?.message || redirErr}`, true);
         showToast("❌ Login Error: " + (redirErr?.message || "Redirect Failed"));
       }
     } else {
+      recordDebug("loginOwnerWithGoogle", `${err?.code || ""} ${err?.message || err}`, true);
       showToast("❌ Login Error: " + (err?.message || "Failed"));
     }
   } finally {
-    hideLoading(true);
+    stopLoadingSafety();
   }
 };
 
 getRedirectResult(auth).then(async (res) => {
   if (res && res.user) await completeOwnerLogin(res.user.email || "", res.user.displayName || "");
-}).catch(() => {});
+}).catch((err) => {
+  recordDebug("getRedirectResult", `${err?.code || ""} ${err?.message || err}`, true);
+});
 
 window.logoutOwner = async function() {
   if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
@@ -591,11 +700,18 @@ async function renderOwnerScreen(loggedIn) {
     updateBannerSummary();
 
     if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} }
-    bookingsUnsub = onSnapshot(collection(db, "bookings"), (snap) => {
-      bookings = snap.docs.map(d => ({ docId: d.id, ...d.data() })).sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
-      document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected • Total Bookings: ${bookings.length}`;
-      renderOwnerAll();
-    });
+    recordDebug("bookingsUnsub", `Subscribing to ${FIRESTORE_DB_ID}/bookings`);
+    bookingsUnsub = onSnapshot(
+      collection(db, "bookings"),
+      (snap) => {
+        bookings = snap.docs.map(d => ({ docId: d.id, ...d.data() })).sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
+        document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected (${FIRESTORE_DB_ID}) • Total Bookings: ${bookings.length}`;
+        renderOwnerAll();
+      },
+      (err) => {
+        recordDebug("bookingsUnsub err", `${err?.code || ""} ${err?.message || err}`, true);
+      }
+    );
     renderOwnerAll();
   }
 }
@@ -605,7 +721,7 @@ window.saveOwnerConfig = async function() {
   const share = Number(document.getElementById("ownerStaffShareInput").value);
   if (!Number.isFinite(fee) || fee < 50) return showToast("⚠️ Visit Charge कम से कम ₹50 रखें।");
   if (!Number.isFinite(share) || share < 10 || share > 100) return showToast("⚠️ Staff Share 10% से 100% के बीच रखें।");
-  showLoading("⏳ सेटिंग सेव हो रही है...", "कृपया प्रतीक्षा करें");
+  startLoadingWithSafety("⏳ सेटिंग सेव हो रही है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
   try {
     await setDoc(doc(db, "settings", "appConfig"), { visitingFee: fee, staffSharePercent: share, updatedAt: Date.now() }, { merge: true });
     visitingFeeConfig = fee;
@@ -613,21 +729,27 @@ window.saveOwnerConfig = async function() {
     updateBannerSummary();
     renderOwnerAll();
     showToast(`✅ Visit ₹${fee} aur Staff Share ${share}% save ho gaya!`);
+  } catch (err) {
+    recordDebug("saveOwnerConfig", `${err?.code || ""} ${err?.message || err}`, true);
+    showToast("❌ Save Error: " + (err?.message || "Failed"));
   } finally {
-    hideLoading(true);
+    stopLoadingSafety();
   }
 };
 
 window.saveManagerPinConfig = async function() {
   const pinVal = (document.getElementById("ownerManagerPinInput")?.value || "").trim();
   if (!pinVal || pinVal.length < 4) return showToast("⚠️ कम से कम 4 अंकों का Manager PIN डालें।");
-  showLoading("⏳ Manager PIN सेव हो रहा है...", "कृपया प्रतीक्षा करें");
+  startLoadingWithSafety("⏳ Manager PIN सेव हो रहा है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
   try {
     await setDoc(doc(db, "settings", "panelPins"), { managerPin: pinVal, updatedAt: Date.now() }, { merge: true });
     currentManagerPin = pinVal;
     showToast("✅ Shared Manager PIN Firebase में सेव हो गया!");
+  } catch (err) {
+    recordDebug("saveManagerPinConfig", `${err?.code || ""} ${err?.message || err}`, true);
+    showToast("❌ PIN Save Error: " + (err?.message || "Failed"));
   } finally {
-    hideLoading(true);
+    stopLoadingSafety();
   }
 };
 
@@ -773,7 +895,7 @@ window.submitOwnerDirectOrder = async function(e) {
   if (!w) return;
   const custPhone = normalizePhone10(document.getElementById("doCustPhone").value);
   if (!isValidIndianMobile10(custPhone)) return showToast("⚠️ Sahi 10-digit customer mobile number daalein.");
-  showLoading("⏳ डायरेक्ट ऑर्डर बुक हो रहा है...", "कृपया प्रतीक्षा करें");
+  startLoadingWithSafety("⏳ डायरेक्ट ऑर्डर बुक हो रहा है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
   try {
     const id = "ATS" + Date.now().toString().slice(-6);
     const amount = Number(document.getElementById("doAmount").value) || (visitingFeeConfig || 200);
@@ -802,8 +924,11 @@ window.submitOwnerDirectOrder = async function(e) {
     e.target.reset();
     closeDirectOrderModal();
     showToast(`✅ Booking #${id} ${w.name} ko assign ho gayi!`);
+  } catch (err) {
+    recordDebug("submitOwnerDirectOrder", `${err?.code || ""} ${err?.message || err}`, true);
+    showToast("❌ Order Error: " + (err?.message || "Failed"));
   } finally {
-    hideLoading(true);
+    stopLoadingSafety();
   }
 };
 
@@ -840,18 +965,39 @@ window.renderBookings = function() {
 };
 
 window.verifyUpi = async function(docId) {
-  await updateDoc(doc(db, "bookings", docId), { upiVerified: true });
-  showToast("✅ UPI Verified!");
+  startLoadingWithSafety("⏳ UPI वेरिफाई हो रहा है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
+  try {
+    await updateDoc(doc(db, "bookings", docId), { upiVerified: true });
+    showToast("✅ UPI Verified!");
+  } catch (err) {
+    recordDebug("verifyUpi", `${err?.code || ""} ${err?.message || err}`, true);
+  } finally {
+    stopLoadingSafety();
+  }
 };
 window.completeBooking = async function(docId) {
-  await updateDoc(doc(db, "bookings", docId), { status: "Completed" });
-  showToast("✅ Booking Completed!");
+  startLoadingWithSafety("⏳ कंप्लीट हो रहा है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
+  try {
+    await updateDoc(doc(db, "bookings", docId), { status: "Completed" });
+    showToast("✅ Booking Completed!");
+  } catch (err) {
+    recordDebug("completeBooking", `${err?.code || ""} ${err?.message || err}`, true);
+  } finally {
+    stopLoadingSafety();
+  }
 };
 window.deleteBooking = async function(docId) {
   const ok = await askConfirm("Kya aap is booking ko permanently delete karna chahte hain?");
   if (!ok) return;
-  await deleteDoc(doc(db, "bookings", docId));
-  showToast("🗑️ Booking delete ho gayi.");
+  startLoadingWithSafety("⏳ बुकिंग डिलीट हो रही है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
+  try {
+    await deleteDoc(doc(db, "bookings", docId));
+    showToast("🗑️ Booking delete ho gayi.");
+  } catch (err) {
+    recordDebug("deleteBooking", `${err?.code || ""} ${err?.message || err}`, true);
+  } finally {
+    stopLoadingSafety();
+  }
 };
 
 window.openAssignModal = function(docId) {
@@ -877,13 +1023,20 @@ window.confirmAssignWorker = async function() {
   const p = document.getElementById("assignWorkerSelect").value;
   const w = Object.values(workerProfiles).find(x => (normalizePhone10(x.phone) || getWorkerKey(x)) === p);
   if (!w) return showToast("⚠️ Staff chunein.");
-  await updateDoc(doc(db, "bookings", activeAssignBookingId), {
-    status: "Assigned",
-    assignedWorkerName: w.name,
-    assignedWorkerPhone: normalizePhone10(w.phone) || ""
-  });
-  closeAssignModal();
-  showToast(`✅ ${w.name} ko booking assign ho gayi!`);
+  startLoadingWithSafety("⏳ स्टाफ असाइन हो रहा है...", `DB: ${FIRESTORE_DB_ID}`, 10000);
+  try {
+    await updateDoc(doc(db, "bookings", activeAssignBookingId), {
+      status: "Assigned",
+      assignedWorkerName: w.name,
+      assignedWorkerPhone: normalizePhone10(w.phone) || ""
+    });
+    closeAssignModal();
+    showToast(`✅ ${w.name} ko booking assign ho gayi!`);
+  } catch (err) {
+    recordDebug("confirmAssignWorker", `${err?.code || ""} ${err?.message || err}`, true);
+  } finally {
+    stopLoadingSafety();
+  }
 };
 
 window.openBillModal = function(docId) {
@@ -937,7 +1090,7 @@ onSnapshot(doc(db, "settings", "appConfig"), (snap) => {
       renderOwnerAll();
     }
   }
-}, () => {});
+}, (err) => { recordDebug("onSnapshot appConfig", `${err?.code || ""} ${err?.message || err}`, true); });
 
 onSnapshot(doc(db, "settings", "panelPins"), (snap) => {
   if (snap.exists()) {
@@ -948,7 +1101,7 @@ onSnapshot(doc(db, "settings", "panelPins"), (snap) => {
       if (pinInp && document.activeElement !== pinInp && !pinInp.value) pinInp.value = pin;
     }
   }
-}, () => {});
+}, (err) => { recordDebug("onSnapshot panelPins", `${err?.code || ""} ${err?.message || err}`, true); });
 
 onSnapshot(collection(db, "workerProfiles"), (snap) => {
   const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); workerProfiles = m;
@@ -964,6 +1117,10 @@ onSnapshot(collection(db, "workerLocations"), (snap) => {
   const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); workerLocations = m;
   if (currentOwner) renderOwnerAll();
 }, () => {});
+
+onAuthStateChanged(auth, (u) => {
+  recordDebug("onAuthStateChanged", `uid=${u?.uid || "null"}`);
+});
 
 window.addEventListener("online", () => { document.getElementById("offlineBanner").style.display = "none"; });
 window.addEventListener("offline", () => { document.getElementById("offlineBanner").style.display = "block"; });
