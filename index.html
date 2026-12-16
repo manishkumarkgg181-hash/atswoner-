@@ -371,6 +371,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
   signInAnonymously,
   GoogleAuthProvider,
   signInWithPopup,
@@ -514,18 +516,23 @@ async function completeOwnerLogin(email, displayName) {
 window.loginOwnerWithGoogle = async function() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account", login_hint: OWNER_EMAIL });
-  const isWebView = window.matchMedia("(display-mode: standalone)").matches || /wv|webview/i.test(navigator.userAgent || "");
-  if (isWebView) {
-    showLoading("⏳ Owner Gmail Login खुल रहा है...", OWNER_EMAIL);
-    await signInWithRedirect(auth, provider);
-    return;
-  }
+
   showLoading("⏳ Owner Gmail Login हो रहा है...", OWNER_EMAIL);
   try {
+    await setPersistence(auth, browserLocalPersistence);
     const res = await signInWithPopup(auth, provider);
     await completeOwnerLogin(res.user?.email || "", res.user?.displayName || "");
   } catch (err) {
-    showToast("❌ Login Error: " + (err?.message || "Failed"));
+    if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+      try {
+        await signInWithRedirect(auth, provider);
+        return;
+      } catch (redirErr) {
+        showToast("❌ Login Error: " + (redirErr?.message || "Redirect Failed"));
+      }
+    } else {
+      showToast("❌ Login Error: " + (err?.message || "Failed"));
+    }
   } finally {
     hideLoading(true);
   }
