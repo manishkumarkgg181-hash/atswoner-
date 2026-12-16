@@ -417,7 +417,6 @@ import {
   getAuth,
   setPersistence,
   browserLocalPersistence,
-  signInAnonymously,
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
@@ -632,7 +631,6 @@ async function completeOwnerLogin(email, displayName) {
     showToast(`❌ Owner Panel sirf ${OWNER_EMAIL} se hi khulega!`);
     return;
   }
-  try { await signInAnonymously(auth); } catch (_) {}
   const name = document.getElementById("ownerNameInput")?.value.trim() || displayName || "Owner";
   currentOwner = { name, email: OWNER_EMAIL };
   try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentOwner)); } catch (_) {}
@@ -670,7 +668,12 @@ async function renderOwnerScreen(loggedIn) {
   document.getElementById("portal-owner-dashboard").style.display = loggedIn ? "block" : "none";
   document.getElementById("topLogoutBtn").style.display = loggedIn ? "inline-block" : "none";
 
-  if (loggedIn && currentOwner) {
+  if (!loggedIn) {
+    if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
+    return;
+  }
+
+  if (currentOwner) {
     document.getElementById("dashWelcome").innerText = `Namaste, ${currentOwner.name}!`;
     document.getElementById("dashOwnerEmail").innerText = `✉️ ${currentOwner.email}`;
     const feeInp = document.getElementById("ownerVisitingFeeInput");
@@ -681,19 +684,21 @@ async function renderOwnerScreen(loggedIn) {
     if (pinInp && currentManagerPin && !pinInp.value) pinInp.value = currentManagerPin;
     updateBannerSummary();
 
-    if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} }
-    recordDebug("bookingsUnsub", `Subscribing to ${FIRESTORE_DB_ID}/bookings`);
-    bookingsUnsub = onSnapshot(
-      collection(db, "bookings"),
-      (snap) => {
-        bookings = snap.docs.map(d => ({ docId: d.id, ...d.data() })).sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
-        document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected (${FIRESTORE_DB_ID}) • Total Bookings: ${bookings.length}`;
-        renderOwnerAll();
-      },
-      (err) => {
-        recordDebug("bookingsUnsub err", `${err?.code || ""} ${err?.message || err}`, true);
-      }
-    );
+    if (!bookingsUnsub) {
+      recordDebug("bookingsUnsub", `Subscribing to ${FIRESTORE_DB_ID}/bookings`);
+      bookingsUnsub = onSnapshot(
+        collection(db, "bookings"),
+        (snap) => {
+          bookings = snap.docs.map(d => ({ docId: d.id, ...d.data() })).sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
+          document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected (${FIRESTORE_DB_ID}) • Total Bookings: ${bookings.length}`;
+          renderOwnerAll();
+        },
+        (err) => {
+          recordDebug("bookingsUnsub err", `${err?.code || ""} ${err?.message || err}`, true);
+          document.getElementById("ownerSyncStatusBox").innerText = `⚠️ Sync Error: ${err?.code || err?.message || "Permission/Network"}`;
+        }
+      );
+    }
     renderOwnerAll();
   }
 }
@@ -786,9 +791,14 @@ function renderDocsGrid(rec) {
     { label: "PAN", url: rec.panPhotoUrl },
     { label: "Selfie", url: rec.selfiePhotoUrl },
     { label: "Passbook", url: rec.passbookPhotoUrl }
-  ].filter(c => Boolean(c.url));
+  ].filter(c => typeof c.url === "string" && c.url.trim().length > 0);
   if (!cards.length) return "";
-  return `<div class="proof-grid">${cards.map(c => `<div class="proof-card"><strong>${c.label}</strong><img src="${escapeHtml(c.url)}" alt="${c.label}"/></div>`).join("")}</div>`;
+  return `<div class="proof-grid">${cards.map(c => `
+    <div class="proof-card">
+      <strong>${c.label}</strong>
+      <img src="${escapeHtml(c.url)}" alt="${c.label}" loading="lazy" onerror="this.style.display='none'"/>
+    </div>
+  `).join("")}</div>`;
 }
 
 function renderOwnerAll() {
@@ -1088,20 +1098,27 @@ onSnapshot(doc(db, "settings", "panelPins"), (snap) => {
 onSnapshot(collection(db, "workerProfiles"), (snap) => {
   const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); workerProfiles = m;
   if (currentOwner) renderOwnerAll();
-}, () => {});
+}, (err) => { recordDebug("onSnapshot workerProfiles", `${err?.code || ""} ${err?.message || err}`, true); });
 
 onSnapshot(collection(db, "bmProfiles"), (snap) => {
   const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); bmProfiles = m;
   if (currentOwner) renderOwnerAll();
-}, () => {});
+}, (err) => { recordDebug("onSnapshot bmProfiles", `${err?.code || ""} ${err?.message || err}`, true); });
 
 onSnapshot(collection(db, "workerLocations"), (snap) => {
   const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); workerLocations = m;
   if (currentOwner) renderOwnerAll();
-}, () => {});
+}, (err) => { recordDebug("onSnapshot workerLocations", `${err?.code || ""} ${err?.message || err}`, true); });
 
 onAuthStateChanged(auth, (u) => {
-  recordDebug("onAuthStateChanged", `uid=${u?.uid || "null"}`);
+  recordDebug("onAuthStateChanged", `uid=${u?.uid || "null"}, email=${u?.email || "none"}`);
+  if (u && (u.email || "").trim().toLowerCase() === OWNER_EMAIL) {
+    if (!currentOwner) {
+      currentOwner = { name: u.displayName || "Owner", email: OWNER_EMAIL };
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentOwner)); } catch (_) {}
+    }
+    renderOwnerScreen(true);
+  }
 });
 
 window.addEventListener("online", () => { document.getElementById("offlineBanner").style.display = "none"; });
