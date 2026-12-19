@@ -1327,14 +1327,17 @@ onSnapshot(collection(db, "workerLocations"), (snap) => {
   if (currentOwner) renderOwnerAll();
 }, (err) => { recordDebug("onSnapshot workerLocations", `${err?.code || ""} ${err?.message || err}`, true); });
 
+// STRICT AUTH CHECK: Dashboard sirf Firebase Auth confirm hone par hi khulega
 onAuthStateChanged(auth, (u) => {
   recordDebug("onAuthStateChanged", `uid=${u?.uid || "null"}, email=${u?.email || "none"}`);
   if (u && (u.email || "").trim().toLowerCase() === OWNER_EMAIL) {
-    if (!currentOwner) {
-      currentOwner = { name: u.displayName || "Owner", email: OWNER_EMAIL };
-      try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentOwner)); } catch (_) {}
-    }
+    currentOwner = { name: document.getElementById("ownerNameInput")?.value.trim() || u.displayName || "Owner", email: OWNER_EMAIL };
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentOwner)); } catch (_) {}
     renderOwnerScreen(true);
+  } else {
+    currentOwner = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+    renderOwnerScreen(false);
   }
 });
 
@@ -1343,23 +1346,7 @@ window.addEventListener("offline", () => { document.getElementById("offlineBanne
 if (!navigator.onLine) document.getElementById("offlineBanner").style.display = "block";
 
 updateBannerSummary();
-
-try {
-  const raw = localStorage.getItem(SESSION_KEY);
-  if (raw) {
-    const s = JSON.parse(raw);
-    if (s && s.email === OWNER_EMAIL) {
-      currentOwner = s;
-      renderOwnerScreen(true);
-    } else {
-      renderOwnerScreen(false);
-    }
-  } else {
-    renderOwnerScreen(false);
-  }
-} catch (_) {
-  renderOwnerScreen(false);
-}
+renderOwnerScreen(false);
 </script>
 </body>
 </html>
