@@ -157,6 +157,8 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
 .stat-label { font-size: 11px; color: #64748b; margin-top: 2px; }
 .order-item { border-left: 4px solid var(--accent); background: #f8fafc; padding: 10px; border-radius: 8px; margin-bottom: 10px; font-size: 12.5px; line-height: 1.45; }
 .order-item.online-worker { border-left-color: var(--success); background: #f0fdf4; }
+.feedback-item { border-left: 4px solid var(--secondary); background: #fffbeb; padding: 10px; border-radius: 8px; margin-bottom: 10px; font-size: 12.5px; line-height: 1.45; }
+.stars { color: #d97706; font-weight: 800; letter-spacing: 1px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #e2e8f0; color: #1e293b; }
 .badge-paid { background: #dcfce7; color: #166534; }
 .badge-jobs { background: #dbeafe; color: #1e40af; }
@@ -247,7 +249,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
       <button type="button" class="btn btn-danger btn-sm" style="margin-top:0;" onclick="logoutOwner()">Logout</button>
     </div>
 
-    <div id="ownerSyncStatusBox" class="info-box">⏳ Live bookings sync ho rahi hain...</div>
+    <div id="ownerSyncStatusBox" class="info-box">⏳ Live bookings &amp; feedback sync ho rahi hain...</div>
 
     <div class="card">
       <h3>⚙️ Visit Charge, Staff Share (%) &amp; CSV Report</h3>
@@ -276,15 +278,37 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
       <div class="stat-box"><div class="stat-num" id="statTotalOrders">0</div><div class="stat-label">Total Bookings</div></div>
       <div class="stat-box"><div class="stat-num" id="statPaidOrders">0</div><div class="stat-label">Verified UPI</div></div>
       <div class="stat-box"><div class="stat-num" id="statCompleted">0</div><div class="stat-label">Completed</div></div>
-      <div class="stat-box"><div class="stat-num" id="statOnlineWorkers">0</div><div class="stat-label">Online Staff</div></div>
+      <div class="stat-box amber"><div class="stat-num" id="statAvgRating">0.0 ★</div><div class="stat-label" id="statFeedbackCount">0 Feedbacks</div></div>
     </div>
 
     <div class="card">
-      <h3>💰 Revenue &amp; UPI Collection</h3>
+      <h3>💰 Revenue, UPI &amp; Online Staff</h3>
       <div class="stats-grid" style="margin-bottom:0;">
         <div class="stat-box green"><div class="stat-num" id="statVerifiedRevenue">₹0</div><div class="stat-label">Verified Collection</div></div>
         <div class="stat-box amber"><div class="stat-num" id="statPendingRevenue">₹0</div><div class="stat-label">Pending / Unverified</div></div>
       </div>
+      <div style="margin-top:8px; font-size:12px; color:#475569;">🟢 Online Staff: <strong id="statOnlineWorkers">0</strong></div>
+    </div>
+
+    <!-- CUSTOMER FEEDBACK VIEWER -->
+    <div class="card">
+      <h3>⭐ Customer Feedback &amp; Ratings</h3>
+      <div class="filter-row">
+        <div>
+          <label>Rating Filter:</label>
+          <select id="feedbackRatingFilter" onchange="renderFeedbacks()">
+            <option value="All">All Ratings</option>
+            <option value="5">5 ★</option>
+            <option value="4">4 ★ &amp; up</option>
+            <option value="3">3 ★ &amp; below</option>
+          </select>
+        </div>
+        <div>
+          <label>Search Feedback:</label>
+          <input type="text" id="feedbackSearchInput" placeholder="Customer, comment, ID" oninput="renderFeedbacks()" />
+        </div>
+      </div>
+      <div id="feedbacksList"></div>
     </div>
 
     <div class="card">
@@ -368,6 +392,7 @@ input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-ra
         <option value="Motor & Pump Repair">Motor &amp; Pump Repair</option>
         <option value="Plumber ka Kaam">Plumber ka Kaam</option>
         <option value="Raj Mistri">Raj Mistri</option>
+        <option value="Lever / Labour">Lever / Labour</option>
         <option value="Putty & Painting Work">Putty &amp; Painting Work</option>
         <option value="Dish TV Repair & Installation">Dish TV Repair &amp; Installation</option>
         <option value="Tiles Mistri">Tiles Mistri</option>
@@ -477,7 +502,9 @@ let staffSharePercentConfig = 70;
 let currentManagerPin = "";
 let currentOwner = null;
 let bookings = [];
+let feedbackDocs = [];
 let bookingsUnsub = null;
+let feedbacksUnsub = null;
 let workerProfiles = {};
 let bmProfiles = {};
 let workerLocations = {};
@@ -605,15 +632,83 @@ function getLocalTodayString() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-function getCreatedAtMs(b) {
-  if (typeof b.createdAt === "number") return b.createdAt;
-  if (b.createdAt && typeof b.createdAt.toMillis === "function") return b.createdAt.toMillis();
+function parseAnyDateMs(val) {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (val && typeof val.toMillis === "function") return val.toMillis();
+  if (typeof val === "string" && val.trim()) {
+    const n = Number(val);
+    if (Number.isFinite(n) && n > 0) return n;
+    const p = Date.parse(val);
+    if (Number.isFinite(p)) return p;
+  }
   return 0;
+}
+function getCreatedAtMs(b) {
+  return parseAnyDateMs(b?.createdAt);
 }
 function getBookingAmount(b) {
   const amt = Number(b.finalAmount);
   return Number.isFinite(amt) && amt > 0 ? amt : (visitingFeeConfig || 200);
 }
+function getBookingFeedbackText(b) {
+  return String(b.feedback || b.review || b.reviewText || b.comment || b.customerFeedback || "").trim();
+}
+function getBookingRating(b) {
+  const r = Number(String(b.rating ?? b.stars ?? b.feedbackRating ?? 0).trim());
+  return Number.isFinite(r) && r > 0 ? Math.min(5, Math.max(1, r)) : 0;
+}
+function getMergedFeedbacks() {
+  const items = [];
+  const seenBookingIds = new Set();
+
+  feedbackDocs.forEach(f => {
+    const rawRating = f.rating ?? f.stars ?? 0;
+    const rating = Math.min(5, Math.max(0, Number(String(rawRating).trim()) || 0));
+    const comment = String(f.comment ?? f.feedback ?? f.review ?? f.reviewText ?? f.message ?? "").trim();
+    const bookingId = String(f["booking id"] ?? f.bookingId ?? f.orderId ?? "").trim();
+    if (bookingId) seenBookingIds.add(bookingId);
+    if (rating > 0 || comment) {
+      items.push({
+        id: f.docId || f.id || "",
+        source: "feedbacks",
+        bookingId,
+        customerName: f.customerName || f.name || "Customer",
+        customerPhone: f.customerPhone || f.phone || "",
+        service: f.service || "",
+        branch: f.branch || "",
+        staffName: f.assignedWorkerName || f.workerName || "",
+        rating,
+        comment,
+        createdAt: parseAnyDateMs(f.createdAt)
+      });
+    }
+  });
+
+  bookings.forEach(b => {
+    const id = String(b.id || b.docId || "");
+    if (seenBookingIds.has(id)) return;
+    const rating = getBookingRating(b);
+    const comment = getBookingFeedbackText(b);
+    if (rating > 0 || comment) {
+      items.push({
+        id,
+        source: "bookings",
+        bookingId: id,
+        customerName: b.customerName || "Customer",
+        customerPhone: b.customerPhone || "",
+        service: b.service || "",
+        branch: b.branch || "",
+        staffName: b.assignedWorkerName || "",
+        rating,
+        comment,
+        createdAt: parseAnyDateMs(b.createdAt)
+      });
+    }
+  });
+
+  return items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
 function isWorkerRegistered(w) {
   return Boolean(w && w.isRegistered === true && w.name && w.subRole && (w.aadhaarLast4 || w.aadhaarNumber) && w.panNumber);
 }
@@ -659,7 +754,6 @@ async function completeOwnerLogin(email, displayName) {
   await renderOwnerScreen(true);
 }
 
-// 1) WebView-Safe Direct Email + Password Login (No popup/redirect issue)
 window.loginOwnerWithEmailPass = async function() {
   const email = (document.getElementById("ownerEmailInput")?.value || "").trim().toLowerCase();
   const pass = (document.getElementById("ownerPassInput")?.value || "").trim();
@@ -679,7 +773,6 @@ window.loginOwnerWithEmailPass = async function() {
   }
 };
 
-// 2) Google Redirect Login (Instead of Popup)
 window.loginOwnerWithGoogleRedirect = async function() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account", login_hint: OWNER_EMAIL });
@@ -694,7 +787,6 @@ window.loginOwnerWithGoogleRedirect = async function() {
   }
 };
 
-// Handle Google Redirect Return
 getRedirectResult(auth)
   .then(async (res) => {
     if (res && res.user) {
@@ -707,6 +799,7 @@ getRedirectResult(auth)
 
 window.logoutOwner = async function() {
   if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
+  if (feedbacksUnsub) { try { feedbacksUnsub(); } catch (_) {} feedbacksUnsub = null; }
   currentOwner = null;
   try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
   try { await signOut(auth); } catch (_) {}
@@ -720,6 +813,7 @@ async function renderOwnerScreen(loggedIn) {
 
   if (!loggedIn) {
     if (bookingsUnsub) { try { bookingsUnsub(); } catch (_) {} bookingsUnsub = null; }
+    if (feedbacksUnsub) { try { feedbacksUnsub(); } catch (_) {} feedbacksUnsub = null; }
     return;
   }
 
@@ -740,12 +834,27 @@ async function renderOwnerScreen(loggedIn) {
         collection(db, "bookings"),
         (snap) => {
           bookings = snap.docs.map(d => ({ docId: d.id, ...d.data() })).sort((a, b) => getCreatedAtMs(b) - getCreatedAtMs(a));
-          document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected (${FIRESTORE_DB_ID}) • Total Bookings: ${bookings.length}`;
+          document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected (${FIRESTORE_DB_ID}) • Bookings: ${bookings.length} • Feedbacks: ${getMergedFeedbacks().length}`;
           renderOwnerAll();
         },
         (err) => {
           recordDebug("bookingsUnsub err", `${err?.code || ""} ${err?.message || err}`, true);
           document.getElementById("ownerSyncStatusBox").innerText = `⚠️ Sync Error: ${err?.code || err?.message || "Permission/Network"}`;
+        }
+      );
+    }
+
+    if (!feedbacksUnsub) {
+      recordDebug("feedbacksUnsub", `Subscribing to ${FIRESTORE_DB_ID}/feedbacks`);
+      feedbacksUnsub = onSnapshot(
+        collection(db, "feedbacks"),
+        (snap) => {
+          feedbackDocs = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
+          document.getElementById("ownerSyncStatusBox").innerText = `✅ Live Connected (${FIRESTORE_DB_ID}) • Bookings: ${bookings.length} • Feedbacks: ${getMergedFeedbacks().length}`;
+          renderOwnerAll();
+        },
+        (err) => {
+          recordDebug("feedbacksUnsub err", `${err?.code || ""} ${err?.message || err}`, false);
         }
       );
     }
@@ -818,11 +927,12 @@ function getPeriodBookings() {
 
 window.exportBookingsCsv = function() {
   const list = getPeriodBookings();
-  const headers = ["ID", "Date", "Branch", "Service", "Status", "CustomerName", "CustomerPhone", "Address", "PaymentMode", "UpiVerified", "AssignedWorker", "Amount"];
+  const headers = ["ID", "Date", "Branch", "Service", "Status", "CustomerName", "CustomerPhone", "Address", "PaymentMode", "UpiVerified", "AssignedWorker", "Rating", "Feedback", "Amount"];
   const rows = list.map(b => [
     b.id || b.docId || "", b.date || "", b.branch || "", b.service || "", b.status || "Pending",
     b.customerName || "", b.customerPhone || "", b.address || "", b.paymentMode || "",
-    b.upiVerified ? "Yes" : "No", b.assignedWorkerName || "", b.status === "Cancelled" ? 0 : getBookingAmount(b)
+    b.upiVerified ? "Yes" : "No", b.assignedWorkerName || "", getBookingRating(b) || "",
+    getBookingFeedbackText(b), b.status === "Cancelled" ? 0 : getBookingAmount(b)
   ]);
   const csv = [headers, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
@@ -850,6 +960,59 @@ function renderDocsGrid(rec) {
     </div>
   `).join("")}</div>`;
 }
+
+window.renderFeedbacks = function() {
+  const all = getMergedFeedbacks();
+  const rated = all.filter(x => x.rating > 0);
+  const avg = rated.length ? (rated.reduce((s, x) => s + x.rating, 0) / rated.length).toFixed(1) : "0.0";
+  document.getElementById("statAvgRating").innerText = `${avg} ★`;
+  document.getElementById("statFeedbackCount").innerText = `${all.length} Feedbacks`;
+
+  const rf = document.getElementById("feedbackRatingFilter")?.value || "All";
+  const q = (document.getElementById("feedbackSearchInput")?.value || "").trim().toLowerCase();
+
+  const filtered = all.filter(item => {
+    const okR = rf === "All"
+      || (rf === "5" && item.rating === 5)
+      || (rf === "4" && item.rating >= 4)
+      || (rf === "3" && item.rating > 0 && item.rating <= 3);
+    const okQ = !q || [item.customerName, item.comment, item.bookingId, item.service, item.staffName].some(v => String(v || "").toLowerCase().includes(q));
+    return okR && okQ;
+  });
+
+  document.getElementById("feedbacksList").innerHTML = filtered.length ? filtered.map(item => {
+    const stars = item.rating ? "★".repeat(item.rating) + "☆".repeat(5 - item.rating) : "No Rating";
+    const dt = item.createdAt ? new Date(item.createdAt).toLocaleDateString("en-IN") : "";
+    return `
+      <div class="feedback-item">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>${escapeHtml(item.customerName)}</strong>
+          <span class="stars">${stars}</span>
+        </div>
+        <div style="font-size:11.5px; color:#475569;">
+          ${item.bookingId ? `Booking #${escapeHtml(item.bookingId)} • ` : ""}${escapeHtml(item.service || "")}${dt ? ` • ${dt}` : ""}
+        </div>
+        ${item.comment ? `<div style="margin-top:4px; color:#0f172a;">“${escapeHtml(item.comment)}”</div>` : ""}
+        ${item.staffName ? `<div style="font-size:11px; color:#15803d; margin-top:2px;">Staff: ${escapeHtml(item.staffName)}</div>` : ""}
+        ${item.source === "feedbacks" && item.id ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteFeedbackDoc('${escapeHtml(item.id)}')">🗑️ Delete</button>` : ""}
+      </div>
+    `;
+  }).join("") : `<p style="font-size:12px; color:#64748b;">Abhi koi customer feedback nahi mila.</p>`;
+};
+
+window.deleteFeedbackDoc = async function(docId) {
+  const ok = await askConfirm("Kya aap is feedback ko delete karna chahte hain?");
+  if (!ok) return;
+  startLoadingWithSafety("⏳ Feedback delete ho raha hai...", `DB: ${FIRESTORE_DB_ID}`, 10000);
+  try {
+    await deleteDoc(doc(db, "feedbacks", docId));
+    showToast("🗑️ Feedback delete ho gaya.");
+  } catch (err) {
+    recordDebug("deleteFeedbackDoc", `${err?.code || ""} ${err?.message || err}`, true);
+  } finally {
+    stopLoadingSafety();
+  }
+};
 
 function renderOwnerAll() {
   const scoped = getPeriodBookings();
@@ -913,6 +1076,7 @@ function renderOwnerAll() {
     `;
   }).join("") : `<p style="font-size:12px; color:#64748b;">Abhi koi staff registered nahi hai.</p>`;
 
+  renderFeedbacks();
   renderBookings();
 }
 
@@ -987,6 +1151,8 @@ window.renderBookings = function() {
 
   document.getElementById("ordersList").innerHTML = list.length ? list.map(b => {
     const dk = escapeHtml(b.docId || b.id);
+    const r = getBookingRating(b);
+    const fb = getBookingFeedbackText(b);
     return `
       <div class="order-item">
         <div style="display:flex; justify-content:space-between;"><strong>#${escapeHtml(b.id)} - ${escapeHtml(b.service)}</strong><span class="badge">${escapeHtml(b.status || "Pending")}</span></div>
@@ -994,6 +1160,7 @@ window.renderBookings = function() {
         <div><strong>Customer:</strong> ${escapeHtml(b.customerName || "")} | 📞 ${escapeHtml(b.customerPhone || "")}</div>
         <div><strong>Address:</strong> ${escapeHtml(b.address || "")}</div>
         ${b.assignedWorkerName ? `<div><strong>Staff:</strong> ${escapeHtml(b.assignedWorkerName)} (${escapeHtml(b.assignedWorkerPhone || "")})</div>` : ""}
+        ${(r || fb) ? `<div style="margin-top:4px; color:#b45309;"><strong>Feedback:</strong> ${r ? `${r} ★ ` : ""}${escapeHtml(fb)}</div>` : ""}
         <div class="owner-tools">
           <button class="btn btn-success btn-sm" onclick="verifyUpi('${dk}')">✔️ Verify UPI</button>
           <button class="btn btn-warning btn-sm" onclick="openAssignModal('${dk}')">👷 Assign</button>
